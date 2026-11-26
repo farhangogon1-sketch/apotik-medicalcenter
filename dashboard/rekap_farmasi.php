@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 // =======================================
 // ERROR LOG CONFIG (PRODUCTION SAFE)
 // =======================================
@@ -361,7 +362,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE (s.citizen_id IS NOT NULL AND TRIM(s.citizen_id) <> '')
                    OR (im.citizen_id IS NOT NULL AND TRIM(im.citizen_id) <> '')
                 ORDER BY s.id DESC
-                LIMIT 1000
             ";
         } elseif ($hasSalesCitizenCol) {
             $sql = "
@@ -370,7 +370,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
                 ORDER BY id DESC
-                LIMIT 1000
             ";
         } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
@@ -380,7 +379,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE im.citizen_id IS NOT NULL
                   AND TRIM(im.citizen_id) <> ''
                 ORDER BY s.id DESC
-                LIMIT 1000
             ";
         } else {
             $sql = '';
@@ -405,8 +403,121 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
         // Abaikan
     }
 
+    try {
+        $rows = $pdo->query("
+            SELECT citizen_id, full_name
+            FROM user_rh
+            WHERE citizen_id IS NOT NULL
+              AND TRIM(citizen_id) <> ''
+              AND full_name IS NOT NULL
+              AND TRIM(full_name) <> ''
+            ORDER BY id DESC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+            $cname = trim((string)($r['full_name'] ?? ''));
+            if ($cid === '' || $cname === '') continue;
+            if (!isset($map[$cid]) || $map[$cid] === '') {
+                $map[$cid] = $cname;
+            }
+        }
+    } catch (Throwable $e) {
+        // Abaikan jika tabel user_rh belum tersedia
+    }
+
     ksort($map, SORT_NATURAL | SORT_FLAG_CASE);
     return $map;
+}
+
+function farmasiLookupConsumerByCitizenId(PDO $pdo, string $citizenId, bool $hasSalesCitizenCol, bool $hasSalesIdentityCol, bool $hasIdentityMaster): string
+{
+    $cid = farmasiNormalizeCitizenId($citizenId);
+    if ($cid === '') {
+        return '';
+    }
+
+    if ($hasIdentityMaster) {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_master
+                WHERE UPPER(TRIM(citizen_id)) = ?
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$cid]);
+            $name = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($name !== '') {
+                return $name;
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+
+    if ($hasSalesCitizenCol) {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT consumer_name
+                FROM sales
+                WHERE UPPER(TRIM(citizen_id)) = ?
+                  AND consumer_name IS NOT NULL
+                  AND TRIM(consumer_name) <> ''
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$cid]);
+            $name = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($name !== '') {
+                return $name;
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+
+    if ($hasSalesIdentityCol && $hasIdentityMaster) {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT s.consumer_name
+                FROM sales s
+                INNER JOIN identity_master im ON im.id = s.identity_id
+                WHERE UPPER(TRIM(im.citizen_id)) = ?
+                  AND s.consumer_name IS NOT NULL
+                  AND TRIM(s.consumer_name) <> ''
+                ORDER BY s.id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$cid]);
+            $name = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($name !== '') {
+                return $name;
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT full_name
+            FROM user_rh
+            WHERE UPPER(TRIM(citizen_id)) = ?
+              AND full_name IS NOT NULL
+              AND TRIM(full_name) <> ''
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        $stmt->execute([$cid]);
+        $name = trim((string)($stmt->fetchColumn() ?: ''));
+        if ($name !== '') {
+            return $name;
+        }
+    } catch (Throwable $e) {
+        // Abaikan
+    }
+
+    return '';
 }
 
 function ensureFarmasiOnline(PDO $pdo, int $userId, string $medicName, string $medicJabatan, bool $confirmActivity = false): void
@@ -559,6 +670,21 @@ $todayDate = date('Y-m-d');
 $hasSalesCitizenCol = ensureSalesCitizenIdColumn($pdo) || farmasiSalesHasColumn($pdo, 'citizen_id');
 $hasSalesIdentityCol = farmasiSalesHasColumn($pdo, 'identity_id');
 $hasIdentityMaster = farmasiTableExists($pdo, 'identity_master');
+
+if (isset($_GET['ajax_citizen_lookup']) && $_GET['ajax_citizen_lookup'] === '1') {
+    header('Content-Type: application/json; charset=utf-8');
+    $lookupCid = farmasiNormalizeCitizenId((string)($_GET['citizen_id'] ?? ''));
+    $foundName = $lookupCid !== ''
+        ? farmasiLookupConsumerByCitizenId($pdo, $lookupCid, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster)
+        : '';
+    echo json_encode([
+        'found'         => $foundName !== '',
+        'citizen_id'    => $lookupCid,
+        'consumer_name' => $foundName,
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $citizenConsumerMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster);
 
 // ===============================
@@ -2474,6 +2600,8 @@ include __DIR__ . '/../partials/sidebar.php';
         let PRIORITY_LOCK = false;
         let LAST_CITIZEN_ID = '';
         let LAST_AUTOFILLED_NAME = '';
+        let LAST_MATCHED_CITIZEN_ID = '';
+        let CITIZEN_LOOKUP_TIMER = null;
         let CONSUMER_LOCK = false;
         let NOTICE_STATE = 'NONE';
 
@@ -2900,6 +3028,7 @@ include __DIR__ . '/../partials/sidebar.php';
             if (citizenInput) citizenInput.value = '';
             if (consumerInput) consumerInput.value = '';
             LAST_AUTOFILLED_NAME = '';
+            LAST_MATCHED_CITIZEN_ID = '';
 
             ['pkg_main', 'pkg_bandage', 'pkg_ifaks', 'pkg_painkiller'].forEach(id => {
                 const el = document.getElementById(id);
@@ -3224,27 +3353,97 @@ include __DIR__ . '/../partials/sidebar.php';
                     el.addEventListener('change', onPackageChange);
                 }
             });
+            function autoFillConsumerByCitizenId(rawCid, options) {
+                const opts = options || {};
+                const cidInput = document.getElementById('citizenIdInput');
+                const nameInput = document.querySelector('input[name="consumer_name"]');
+                if (!nameInput) return;
+
+                const cid = normalizeCitizenId(rawCid);
+                if (!cid) {
+                    if (LAST_AUTOFILLED_NAME && nameInput.value.trim() === LAST_AUTOFILLED_NAME) {
+                        nameInput.value = '';
+                    }
+                    LAST_AUTOFILLED_NAME = '';
+                    LAST_MATCHED_CITIZEN_ID = '';
+                    return;
+                }
+
+                const mappedName = CITIZEN_CONSUMER_MAP[cid] || '';
+                if (mappedName) {
+                    const shouldReplace =
+                        !!opts.forceReplace ||
+                        cid !== LAST_MATCHED_CITIZEN_ID ||
+                        !nameInput.value.trim() ||
+                        nameInput.value.trim() === LAST_AUTOFILLED_NAME;
+
+                    if (shouldReplace) {
+                        nameInput.value = mappedName;
+                        LAST_AUTOFILLED_NAME = mappedName;
+                        LAST_MATCHED_CITIZEN_ID = cid;
+                        saveFormState();
+                    }
+                    return;
+                }
+
+                if (cid !== LAST_MATCHED_CITIZEN_ID && LAST_AUTOFILLED_NAME && nameInput.value.trim() === LAST_AUTOFILLED_NAME) {
+                    nameInput.value = '';
+                    LAST_AUTOFILLED_NAME = '';
+                }
+                LAST_MATCHED_CITIZEN_ID = '';
+
+                if (cid.length >= 4) {
+                    if (CITIZEN_LOOKUP_TIMER) {
+                        clearTimeout(CITIZEN_LOOKUP_TIMER);
+                    }
+                    CITIZEN_LOOKUP_TIMER = setTimeout(function() {
+                        fetch('?ajax_citizen_lookup=1&citizen_id=' + encodeURIComponent(cid), {
+                            credentials: 'same-origin',
+                            cache: 'no-store'
+                        })
+                        .then(function(res) {
+                            return res.ok ? res.json() : null;
+                        })
+                        .then(function(payload) {
+                            if (!payload || !payload.found || !payload.consumer_name) return;
+                            CITIZEN_CONSUMER_MAP[cid] = payload.consumer_name;
+                            const currentCid = cidInput ? normalizeCitizenId(cidInput.value) : '';
+                            if (currentCid === cid) {
+                                nameInput.value = payload.consumer_name;
+                                LAST_AUTOFILLED_NAME = payload.consumer_name;
+                                LAST_MATCHED_CITIZEN_ID = cid;
+                                saveFormState();
+                                recalcTotals();
+                            }
+                        })
+                        .catch(function() {});
+                    }, 120);
+                }
+            }
+
             // Listener Citizen ID → auto-fill nama jika ada + cek limit + save state
             const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
             if (citizenInput) {
-                ['input', 'change', 'blur'].forEach(function(evt) {
+                ['input', 'change', 'keyup', 'paste', 'blur'].forEach(function(evt) {
                     citizenInput.addEventListener(evt, function() {
                         const normalized = normalizeCitizenId(this.value);
                         if (this.value !== normalized) {
                             this.value = normalized;
                         }
-                        if (consumerInput && normalized && CITIZEN_CONSUMER_MAP[normalized]) {
-                            const mappedName = CITIZEN_CONSUMER_MAP[normalized];
-                            if (!consumerInput.value.trim() || consumerInput.value.trim() === LAST_AUTOFILLED_NAME) {
-                                consumerInput.value = mappedName;
-                                LAST_AUTOFILLED_NAME = mappedName;
-                            }
-                        }
+                        autoFillConsumerByCitizenId(normalized, {
+                            forceReplace: evt === 'change' || evt === 'paste'
+                        });
                         saveFormState();
                         recalcTotals();
                     });
                 });
+
+                if (citizenInput.value) {
+                    autoFillConsumerByCitizenId(citizenInput.value, {
+                        forceReplace: !consumerInput || !consumerInput.value.trim()
+                    });
+                }
             }
 
             if (consumerInput) {

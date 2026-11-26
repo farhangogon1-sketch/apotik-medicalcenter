@@ -3,9 +3,8 @@
 // LOGIN PROCESS — MULTI-DEVICE AUTH
 // =====================================================
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
@@ -98,7 +97,7 @@ try {
 // =====================================================
 // SET SESSION LOGIN
 // =====================================================
-session_regenerate_id(true);
+ems_regenerate_session_id(true);
 $_SESSION['user_rh'] = [
     'id'         => $user['id'],
     'name'       => $user['full_name'],
@@ -122,14 +121,9 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$user['id'], $hash, $exp]);
 
-setcookie(
-    'remember_login',
+ems_set_remember_cookie(
     $user['id'] . ':' . $token,
-    time() + (86400 * 365),
-    '/',
-    '',
-    false,
-    true // HttpOnly
+    time() + (86400 * 365)
 );
 
 // =====================================================

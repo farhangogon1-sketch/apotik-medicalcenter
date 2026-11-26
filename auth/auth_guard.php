@@ -1,7 +1,6 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
@@ -51,7 +50,7 @@ if (isset($_SESSION['user_rh'])) {
             } else {
                 // User deleted atau dinonaktifkan
                 unset($_SESSION['user_rh']);
-                setcookie('remember_login', '', time() - 3600, '/');
+                ems_clear_remember_cookie();
                 header("Location: /auth/login.php");
                 exit;
             }
@@ -133,6 +132,6 @@ if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'
 }
 
 // Cookie invalid → hapus
-setcookie('remember_login', '', time() - 3600, '/');
+ems_clear_remember_cookie();
 header("Location: /auth/login.php");
 exit;

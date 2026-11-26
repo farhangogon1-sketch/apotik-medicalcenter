@@ -1,6 +1,56 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 require_once __DIR__ . '/../assets/design/ui/icon.php';
+
+// Jika sudah login (session atau remember_login), langsung arahkan ke dashboard agar tablet tidak stuck di halaman login
+if (empty($_GET['error']) && empty($_SESSION['error']) && empty($_SESSION['success'])) {
+    if (!empty($_SESSION['user_rh']['id'])) {
+        $pos = strtolower(trim((string)($_SESSION['user_rh']['position'] ?? '')));
+        header('Location: ' . ($pos === 'trainee' ? '/dashboard/index.php' : '/dashboard/rekap_farmasi.php'));
+        exit;
+    }
+
+    if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
+        require_once __DIR__ . '/../config/database.php';
+        require_once __DIR__ . '/../config/helpers.php';
+        [$uidCookie, $tokCookie] = explode(':', $_COOKIE['remember_login'], 2);
+        $uidCookie = (int)$uidCookie;
+        if ($uidCookie > 0 && $tokCookie !== '') {
+            try {
+                $stmtTok = $pdo->prepare("SELECT token_hash FROM remember_tokens WHERE user_id = ? AND expired_at > NOW()");
+                $stmtTok->execute([$uidCookie]);
+                foreach ($stmtTok->fetchAll(PDO::FETCH_ASSOC) as $tokRow) {
+                    if (password_verify($tokCookie, $tokRow['token_hash'])) {
+                        $stmtUsr = $pdo->prepare("SELECT * FROM user_rh WHERE id = ? LIMIT 1");
+                        $stmtUsr->execute([$uidCookie]);
+                        $usr = $stmtUsr->fetch(PDO::FETCH_ASSOC);
+                        if ($usr && (int)($usr['is_active'] ?? 0) === 1 && (int)($usr['is_verified'] ?? 0) === 1) {
+                            $_SESSION['user_rh'] = [
+                                'id'              => $usr['id'],
+                                'name'            => $usr['full_name'],
+                                'full_name'       => $usr['full_name'],
+                                'citizen_id'      => $usr['citizen_id'] ?? '',
+                                'role'            => $usr['role'],
+                                'position'        => ems_normalize_position($usr['position'] ?? ''),
+                                'division'        => ems_normalize_division($usr['division'] ?? ''),
+                                'cuti_status'     => $usr['cuti_status'] ?? null,
+                                'cuti_start_date' => $usr['cuti_start_date'] ?? null,
+                                'cuti_end_date'   => $usr['cuti_end_date'] ?? null,
+                            ];
+                            $pos = strtolower(trim((string)($_SESSION['user_rh']['position'] ?? '')));
+                            header('Location: ' . ($pos === 'trainee' ? '/dashboard/index.php' : '/dashboard/rekap_farmasi.php'));
+                            exit;
+                        }
+                        break;
+                    }
+                }
+            } catch (Throwable $e) {
+                // Tetap tampilkan halaman login
+            }
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">

@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 // =======================================
 // ERROR LOG CONFIG (PRODUCTION SAFE)
 // =======================================
