@@ -233,46 +233,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // ===============================
                     // TOTAL HARI INI (DB - HANYA BERDASARKAN CITIZEN ID)
                     // ===============================
-                    if ($rawCitizenId !== '') {
-                        $stmt = $pdo->prepare("
-                            SELECT 
-                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
-                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
-                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
-                            FROM sales s
-                            LEFT JOIN identity_master im ON im.id = s.identity_id
-                            WHERE DATE(s.created_at) = :today
-                              AND (
-                                  UPPER(TRIM(COALESCE(im.citizen_id, ''))) = :citizen_id
-                                  OR s.identity_id = :identity_id
-                              )
-                        ");
-                        $stmt->execute([
-                            ':citizen_id'  => $rawCitizenId,
-                            ':identity_id' => $identityId,
-                            ':today'       => $todayDate,
-                        ]);
-                    } else {
-                        $stmt = $pdo->prepare("
-                            SELECT 
-                                COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-                                COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-                                COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-                            FROM sales
-                            WHERE identity_id = :identity_id
-                            AND DATE(created_at) = :today
-                        ");
-                        $stmt->execute([
-                            ':identity_id' => $identityId,
-                            ':today'       => $todayDate,
-                        ]);
-                    }
-
-                    $totals = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
+                    $totals = [
                         'total_bandage'    => 0,
                         'total_ifaks'      => 0,
                         'total_painkiller' => 0,
                     ];
+
+                    try {
+                        $stmt = $pdo->prepare("
+                            SELECT s.identity_id,
+                                   s.qty_bandage,
+                                   s.qty_ifaks,
+                                   s.qty_painkiller,
+                                   im.citizen_id AS master_citizen_id
+                            FROM sales s
+                            LEFT JOIN identity_master im ON im.id = s.identity_id
+                            WHERE DATE(s.created_at) = :today
+                        ");
+                        $stmt->execute([':today' => $todayDate]);
+                        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                            $rowCid = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string)($r['master_citizen_id'] ?? ''))));
+                            $matched = ($rawCitizenId !== '' && $rowCid === $rawCitizenId)
+                                || ($identityId > 0 && (int)($r['identity_id'] ?? 0) === $identityId);
+                            if ($matched) {
+                                $totals['total_bandage']    += (int)$r['qty_bandage'];
+                                $totals['total_ifaks']      += (int)$r['qty_ifaks'];
+                                $totals['total_painkiller'] += (int)$r['qty_painkiller'];
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        app_log('V2 DAILY CHECK ERROR: ' . $e->getMessage());
+                    }
 
                     // ===============================
                     // VALIDASI 1 CITIZEN ID = 1 TRANSAKSI / HARI
@@ -466,74 +457,61 @@ $consumerNames = $pdo->query("
     ORDER BY consumer_name ASC
 ")->fetchAll(PDO::FETCH_COLUMN);
 
-// Totals harian per Citizen ID / identity_id untuk limit-check di JS (bukan nama)
-$stmtDailyTotals = $pdo->prepare("
-    SELECT s.identity_id,
-           UPPER(TRIM(COALESCE(im.citizen_id, ''))) AS citizen_id,
-           COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
-           COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
-           COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
-    FROM sales s
-    LEFT JOIN identity_master im ON im.id = s.identity_id
-    WHERE DATE(s.created_at) = :today
-      AND (s.identity_id > 0 OR COALESCE(im.citizen_id, '') <> '')
-    GROUP BY s.identity_id, UPPER(TRIM(COALESCE(im.citizen_id, '')))
-");
-$stmtDailyTotals->execute([':today' => $todayDate]);
-$dailyTotalsRows = $stmtDailyTotals->fetchAll(PDO::FETCH_ASSOC);
-
+// Totals & detail harian per Citizen ID / identity_id untuk limit-check di JS (bukan nama)
 $dailyTotalsJS = [];
-foreach ($dailyTotalsRows as $row) {
-    $cidKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($row['citizen_id'] ?? '')));
-    $idKey = (int)($row['identity_id'] ?? 0) > 0 ? ('id:' . (int)$row['identity_id']) : '';
-    $entry = [
-        'bandage'    => (int)$row['total_bandage'],
-        'ifaks'      => (int)$row['total_ifaks'],
-        'painkiller' => (int)$row['total_painkiller'],
-    ];
-    if ($cidKey !== '') {
-        $dailyTotalsJS[$cidKey] = $entry;
-    }
-    if ($idKey !== '') {
-        $dailyTotalsJS[$idKey] = $entry;
-    }
-}
-
-// Detail transaksi harian per Citizen ID / identity_id (untuk ditampilkan di warning JS)
-$stmtDailyDetail = $pdo->prepare("
-    SELECT s.identity_id,
-           UPPER(TRIM(COALESCE(im.citizen_id, ''))) AS citizen_id,
-           s.consumer_name, s.medic_name, s.package_name, s.created_at,
-           s.qty_bandage, s.qty_ifaks, s.qty_painkiller
-    FROM sales s
-    LEFT JOIN identity_master im ON im.id = s.identity_id
-    WHERE DATE(s.created_at) = :today
-      AND (s.identity_id > 0 OR COALESCE(im.citizen_id, '') <> '')
-    ORDER BY s.created_at ASC
-");
-$stmtDailyDetail->execute([':today' => $todayDate]);
-$detailRows = $stmtDailyDetail->fetchAll(PDO::FETCH_ASSOC);
-
 $dailyDetailJS = [];
-foreach ($detailRows as $row) {
-    $cidKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($row['citizen_id'] ?? '')));
-    $idKey = (int)($row['identity_id'] ?? 0) > 0 ? ('id:' . (int)$row['identity_id']) : '';
-    $item = [
-        'citizen_id' => $cidKey,
-        'consumer_name' => $row['consumer_name'],
-        'medic'      => $row['medic_name'],
-        'package'    => $row['package_name'],
-        'time'       => formatTanggalID($row['created_at']),
-        'bandage'    => (int)$row['qty_bandage'],
-        'ifaks'      => (int)$row['qty_ifaks'],
-        'painkiller' => (int)$row['qty_painkiller'],
-    ];
-    if ($cidKey !== '') {
-        $dailyDetailJS[$cidKey][] = $item;
+
+try {
+    $stmtDailyRows = $pdo->prepare("
+        SELECT s.identity_id,
+               im.citizen_id AS master_citizen_id,
+               s.consumer_name, s.medic_name, s.package_name, s.created_at,
+               s.qty_bandage, s.qty_ifaks, s.qty_painkiller
+        FROM sales s
+        LEFT JOIN identity_master im ON im.id = s.identity_id
+        WHERE DATE(s.created_at) = :today
+        ORDER BY s.created_at ASC
+    ");
+    $stmtDailyRows->execute([':today' => $todayDate]);
+    $detailRows = $stmtDailyRows->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($detailRows as $row) {
+        $cidKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($row['master_citizen_id'] ?? '')));
+        $idKey = (int)($row['identity_id'] ?? 0) > 0 ? ('id:' . (int)$row['identity_id']) : '';
+        if ($cidKey === '' && $idKey === '') {
+            continue;
+        }
+
+        $keys = array_values(array_filter([$cidKey, $idKey]));
+        $item = [
+            'citizen_id'    => $cidKey,
+            'consumer_name' => $row['consumer_name'],
+            'medic'         => $row['medic_name'],
+            'package'       => $row['package_name'],
+            'time'          => formatTanggalID($row['created_at']),
+            'bandage'       => (int)$row['qty_bandage'],
+            'ifaks'         => (int)$row['qty_ifaks'],
+            'painkiller'    => (int)$row['qty_painkiller'],
+        ];
+
+        foreach ($keys as $k) {
+            if (!isset($dailyTotalsJS[$k])) {
+                $dailyTotalsJS[$k] = [
+                    'bandage'    => 0,
+                    'ifaks'      => 0,
+                    'painkiller' => 0,
+                ];
+            }
+            $dailyTotalsJS[$k]['bandage']    += (int)$row['qty_bandage'];
+            $dailyTotalsJS[$k]['ifaks']      += (int)$row['qty_ifaks'];
+            $dailyTotalsJS[$k]['painkiller'] += (int)$row['qty_painkiller'];
+            $dailyDetailJS[$k][] = $item;
+        }
     }
-    if ($idKey !== '') {
-        $dailyDetailJS[$idKey][] = $item;
-    }
+} catch (Throwable $e) {
+    app_log('V2 DAILY SUMMARY ERROR: ' . $e->getMessage());
+    $dailyTotalsJS = [];
+    $dailyDetailJS = [];
 }
 
 // Ambil data transaksi sesuai filter tanggal.

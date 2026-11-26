@@ -47,8 +47,8 @@ try {
 if ($q !== '' || ($startDate && $endDate)) {
 
     $citizenSelect = $hasSalesCitizenCol
-        ? "COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS citizen_id"
-        : "im.citizen_id";
+        ? "s.citizen_id AS sales_citizen_id, im.citizen_id AS master_citizen_id"
+        : "im.citizen_id AS master_citizen_id";
 
     $sql = "
         SELECT
@@ -72,17 +72,32 @@ if ($q !== '' || ($startDate && $endDate)) {
 
     // FILTER KEYWORD
     if ($q !== '') {
-        $citizenFilter = $hasSalesCitizenCol
-            ? "OR s.citizen_id LIKE :q OR im.citizen_id LIKE :q"
-            : "OR im.citizen_id LIKE :q";
-        $sql .= "
-            AND (
-                s.consumer_name LIKE :q
-                {$citizenFilter}
-                OR s.medic_name LIKE :q
-            )
-        ";
-        $params[':q'] = "%$q%";
+        $likeVal = "%$q%";
+        if ($hasSalesCitizenCol) {
+            $sql .= "
+                AND (
+                    s.consumer_name LIKE :q_name
+                    OR s.citizen_id LIKE :q_scid
+                    OR im.citizen_id LIKE :q_icid
+                    OR s.medic_name LIKE :q_medic
+                )
+            ";
+            $params[':q_name']  = $likeVal;
+            $params[':q_scid']  = $likeVal;
+            $params[':q_icid']  = $likeVal;
+            $params[':q_medic'] = $likeVal;
+        } else {
+            $sql .= "
+                AND (
+                    s.consumer_name LIKE :q_name
+                    OR im.citizen_id LIKE :q_icid
+                    OR s.medic_name LIKE :q_medic
+                )
+            ";
+            $params[':q_name']  = $likeVal;
+            $params[':q_icid']  = $likeVal;
+            $params[':q_medic'] = $likeVal;
+        }
     }
 
     // FILTER TANGGAL
@@ -98,6 +113,15 @@ if ($q !== '' || ($startDate && $endDate)) {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $sales = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($sales as &$saleRow) {
+        $cid = trim((string)($saleRow['sales_citizen_id'] ?? ''));
+        if ($cid === '') {
+            $cid = trim((string)($saleRow['master_citizen_id'] ?? ''));
+        }
+        $saleRow['citizen_id'] = $cid;
+    }
+    unset($saleRow);
 }
 ?>
 

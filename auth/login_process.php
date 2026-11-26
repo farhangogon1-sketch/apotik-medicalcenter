@@ -74,21 +74,25 @@ if (is_user_on_cuti($pdo, $user['id'])) {
 // BERSIHKAN TOKEN EXPIRED & TOKEN LAMA PERANGKAT INI SAJA
 // (PERANGKAT LAIN TETAP LOGIN)
 // =====================================================
-$pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ? AND expired_at <= NOW()")
-    ->execute([$user['id']]);
+try {
+    $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ? AND expired_at <= NOW()")
+        ->execute([$user['id']]);
 
-if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
-    [$cookieUserId, $cookieToken] = explode(':', $_COOKIE['remember_login'], 2);
-    if ((int)$cookieUserId === (int)$user['id'] && $cookieToken !== '') {
-        $oldStmt = $pdo->prepare("SELECT id, token_hash FROM remember_tokens WHERE user_id = ?");
-        $oldStmt->execute([$user['id']]);
-        foreach ($oldStmt->fetchAll(PDO::FETCH_ASSOC) as $oldRow) {
-            if (password_verify($cookieToken, $oldRow['token_hash'])) {
-                $pdo->prepare("DELETE FROM remember_tokens WHERE id = ?")->execute([$oldRow['id']]);
-                break;
+    if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
+        [$cookieUserId, $cookieToken] = explode(':', $_COOKIE['remember_login'], 2);
+        if ((int)$cookieUserId === (int)$user['id'] && $cookieToken !== '') {
+            $oldStmt = $pdo->prepare("SELECT id, token_hash FROM remember_tokens WHERE user_id = ?");
+            $oldStmt->execute([$user['id']]);
+            foreach ($oldStmt->fetchAll(PDO::FETCH_ASSOC) as $oldRow) {
+                if (password_verify($cookieToken, $oldRow['token_hash'])) {
+                    $pdo->prepare("DELETE FROM remember_tokens WHERE id = ?")->execute([$oldRow['id']]);
+                    break;
+                }
             }
         }
     }
+} catch (Throwable $e) {
+    // Abaikan error cleanup token agar login tidak gagal 500
 }
 
 // =====================================================

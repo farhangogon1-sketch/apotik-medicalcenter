@@ -82,48 +82,52 @@ if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'
     $userId = (int)$userId;
 
     if ($userId > 0 && $token !== '') {
-        $stmt = $pdo->prepare("
-            SELECT * FROM remember_tokens
-            WHERE user_id = ?
-              AND expired_at > NOW()
-        ");
-        $stmt->execute([$userId]);
-        $tokens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $stmt = $pdo->prepare("
+                SELECT * FROM remember_tokens
+                WHERE user_id = ?
+                  AND expired_at > NOW()
+            ");
+            $stmt->execute([$userId]);
+            $tokens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        foreach ($tokens as $row) {
-            if (password_verify($token, $row['token_hash'])) {
+            foreach ($tokens as $row) {
+                if (password_verify($token, $row['token_hash'])) {
 
-                $stmt = $pdo->prepare("SELECT * FROM user_rh WHERE id = ? LIMIT 1");
-                $stmt->execute([$userId]);
-                $user = $stmt->fetch(PDO::FETCH_ASSOC);
+                    $stmt = $pdo->prepare("SELECT * FROM user_rh WHERE id = ? LIMIT 1");
+                    $stmt->execute([$userId]);
+                    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-                if ($user && (int)($user['is_active'] ?? 0) === 1 && (int)($user['is_verified'] ?? 0) === 1) {
-                    $_SESSION['user_rh'] = [
-                        'id'              => $user['id'],
-                        'name'            => $user['full_name'],
-                        'full_name'       => $user['full_name'],
-                        'citizen_id'      => $user['citizen_id'] ?? '',
-                        'role'            => $user['role'],
-                        'position'        => ems_normalize_position($user['position'] ?? ''),
-                        'division'        => ems_normalize_division($user['division'] ?? ''),
-                        'cuti_status'     => $user['cuti_status'] ?? null,
-                        'cuti_start_date' => $user['cuti_start_date'] ?? null,
-                        'cuti_end_date'   => $user['cuti_end_date'] ?? null
-                    ];
+                    if ($user && (int)($user['is_active'] ?? 0) === 1 && (int)($user['is_verified'] ?? 0) === 1) {
+                        $_SESSION['user_rh'] = [
+                            'id'              => $user['id'],
+                            'name'            => $user['full_name'],
+                            'full_name'       => $user['full_name'],
+                            'citizen_id'      => $user['citizen_id'] ?? '',
+                            'role'            => $user['role'],
+                            'position'        => ems_normalize_position($user['position'] ?? ''),
+                            'division'        => ems_normalize_division($user['division'] ?? ''),
+                            'cuti_status'     => $user['cuti_status'] ?? null,
+                            'cuti_start_date' => $user['cuti_start_date'] ?? null,
+                            'cuti_end_date'   => $user['cuti_end_date'] ?? null
+                        ];
 
-                    $currentScript = basename((string)($_SERVER['PHP_SELF'] ?? ''));
-                    $currentPath = str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? ''));
-                    if ($currentScript !== '' && str_contains($currentPath, '/dashboard/')) {
-                        ems_enforce_dashboard_page_access(
-                            $_SESSION['user_rh']['division'] ?? '',
-                            $currentScript,
-                            '/dashboard/index.php'
-                        );
+                        $currentScript = basename((string)($_SERVER['PHP_SELF'] ?? ''));
+                        $currentPath = str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? ''));
+                        if ($currentScript !== '' && str_contains($currentPath, '/dashboard/')) {
+                            ems_enforce_dashboard_page_access(
+                                $_SESSION['user_rh']['division'] ?? '',
+                                $currentScript,
+                                '/dashboard/index.php'
+                            );
+                        }
+
+                        return;
                     }
-
-                    return;
                 }
             }
+        } catch (Throwable $e) {
+            // Fallback ke login saat remember token / query bermasalah
         }
     }
 }

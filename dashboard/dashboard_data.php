@@ -48,26 +48,19 @@ $paramsRange = [
 ];
 
 $hasSalesCitizenCol = false;
+$hasSalesIdentityCol = false;
 $hasIdentityMaster = false;
 try {
     $stmtCol = $pdo->query("SHOW COLUMNS FROM sales LIKE 'citizen_id'");
     $hasSalesCitizenCol = (bool)($stmtCol && $stmtCol->fetch(PDO::FETCH_ASSOC));
+    $stmtIdCol = $pdo->query("SHOW COLUMNS FROM sales LIKE 'identity_id'");
+    $hasSalesIdentityCol = (bool)($stmtIdCol && $stmtIdCol->fetch(PDO::FETCH_ASSOC));
     $stmtTbl = $pdo->query("SHOW TABLES LIKE 'identity_master'");
     $hasIdentityMaster = (bool)($stmtTbl && $stmtTbl->fetchColumn());
 } catch (Throwable $e) {
     $hasSalesCitizenCol = false;
+    $hasSalesIdentityCol = false;
     $hasIdentityMaster = false;
-}
-
-if ($hasSalesCitizenCol && $hasIdentityMaster) {
-    $consumerDistinctExpr = "COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(s.citizen_id)), ''), NULLIF(UPPER(TRIM(im.citizen_id)), ''), TRIM(UPPER(s.consumer_name))))";
-    $consumerJoinSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
-} elseif ($hasSalesCitizenCol) {
-    $consumerDistinctExpr = "COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(s.citizen_id)), ''), TRIM(UPPER(s.consumer_name))))";
-    $consumerJoinSql = "";
-} else {
-    $consumerDistinctExpr = "COUNT(DISTINCT TRIM(UPPER(s.consumer_name)))";
-    $consumerJoinSql = "";
 }
 
 // =====================================================
@@ -75,30 +68,66 @@ if ($hasSalesCitizenCol && $hasIdentityMaster) {
 // =====================================================
 $statFarmasi = fetchOne($pdo, "
     SELECT
-        COUNT(DISTINCT s.medic_name) AS total_medic,
-        {$consumerDistinctExpr} AS total_consumer,
-        COUNT(s.id) AS total_transaksi,
+        COUNT(DISTINCT medic_name) AS total_medic,
+        COUNT(DISTINCT TRIM(UPPER(consumer_name))) AS total_consumer,
+        COUNT(id) AS total_transaksi,
 
         -- Total item
-        SUM(s.qty_bandage + s.qty_ifaks + s.qty_painkiller) AS total_item,
+        SUM(qty_bandage + qty_ifaks + qty_painkiller) AS total_item,
 
         -- Total per item
-        SUM(s.qty_bandage)    AS total_bandage,
-        SUM(s.qty_painkiller) AS total_painkiller,
-        SUM(s.qty_ifaks)      AS total_ifaks,
+        SUM(qty_bandage)    AS total_bandage,
+        SUM(qty_painkiller) AS total_painkiller,
+        SUM(qty_ifaks)      AS total_ifaks,
 
         -- Total paket terjual
-        SUM(s.package_name = 'Paket A') AS total_paket_a,
-        SUM(s.package_name = 'Paket B') AS total_paket_b,
+        SUM(package_name = 'Paket A') AS total_paket_a,
+        SUM(package_name = 'Paket B') AS total_paket_b,
 
         -- Keuangan
-        SUM(s.price) AS total_income,
-        SUM(s.price * 0.4) AS total_bonus,
-        SUM(s.price * 0.6) AS company_profit
-    FROM sales s
-    {$consumerJoinSql}
-    WHERE s.created_at BETWEEN :start AND :end
+        SUM(price) AS total_income,
+        SUM(price * 0.4) AS total_bonus,
+        SUM(price * 0.6) AS company_profit
+    FROM sales
+    WHERE created_at BETWEEN :start AND :end
 ", $paramsRange);
+
+if ($hasSalesCitizenCol || ($hasSalesIdentityCol && $hasIdentityMaster)) {
+    try {
+        $cidCols = "s.consumer_name";
+        $cidJoin = "";
+        if ($hasSalesCitizenCol) {
+            $cidCols .= ", s.citizen_id AS sales_citizen_id";
+        }
+        if ($hasSalesIdentityCol && $hasIdentityMaster) {
+            $cidCols .= ", im.citizen_id AS master_citizen_id";
+            $cidJoin = "LEFT JOIN identity_master im ON im.id = s.identity_id";
+        }
+
+        $stmtConsumerRows = $pdo->prepare("
+            SELECT {$cidCols}
+            FROM sales s
+            {$cidJoin}
+            WHERE s.created_at BETWEEN :start AND :end
+        ");
+        $stmtConsumerRows->execute($paramsRange);
+        $uniqueKeys = [];
+        foreach ($stmtConsumerRows->fetchAll(PDO::FETCH_ASSOC) as $cRow) {
+            $rawCid = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)(($cRow['sales_citizen_id'] ?? '') !== '' ? $cRow['sales_citizen_id'] : ($cRow['master_citizen_id'] ?? ''))));
+            if ($rawCid !== '') {
+                $uniqueKeys['cid:' . $rawCid] = true;
+            } else {
+                $nameKey = strtoupper(trim((string)($cRow['consumer_name'] ?? '')));
+                if ($nameKey !== '') {
+                    $uniqueKeys['name:' . $nameKey] = true;
+                }
+            }
+        }
+        $statFarmasi['total_consumer'] = count($uniqueKeys);
+    } catch (Throwable $e) {
+        // Fallback ke COUNT(DISTINCT TRIM(UPPER(consumer_name)))
+    }
+}
 
 // =====================================================
 // REKAP MEDIS

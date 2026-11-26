@@ -353,18 +353,19 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
         if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
                 SELECT
-                    COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS citizen_id,
+                    s.citizen_id AS sales_citizen_id,
+                    im.citizen_id AS master_citizen_id,
                     s.consumer_name
                 FROM sales s
                 LEFT JOIN identity_master im ON im.id = s.identity_id
-                WHERE COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) IS NOT NULL
-                  AND TRIM(COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id)) <> ''
+                WHERE (s.citizen_id IS NOT NULL AND TRIM(s.citizen_id) <> '')
+                   OR (im.citizen_id IS NOT NULL AND TRIM(im.citizen_id) <> '')
                 ORDER BY s.id DESC
                 LIMIT 1000
             ";
         } elseif ($hasSalesCitizenCol) {
             $sql = "
-                SELECT citizen_id, consumer_name
+                SELECT citizen_id AS sales_citizen_id, consumer_name
                 FROM sales
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
@@ -373,7 +374,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
             ";
         } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
-                SELECT im.citizen_id, s.consumer_name
+                SELECT im.citizen_id AS master_citizen_id, s.consumer_name
                 FROM sales s
                 INNER JOIN identity_master im ON im.id = s.identity_id
                 WHERE im.citizen_id IS NOT NULL
@@ -388,7 +389,11 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
         if ($sql !== '') {
             $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $r) {
-                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                $rawCid = trim((string)($r['sales_citizen_id'] ?? ''));
+                if ($rawCid === '') {
+                    $rawCid = trim((string)($r['master_citizen_id'] ?? ''));
+                }
+                $cid = farmasiNormalizeCitizenId($rawCid);
                 $cname = trim((string)($r['consumer_name'] ?? ''));
                 if ($cid === '') continue;
                 if (!isset($map[$cid]) || $map[$cid] === '') {
@@ -815,58 +820,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // ===============================
                     // TOTAL HARI INI (DETEKSI HANYA BERDASARKAN CITIZEN ID)
                     // ===============================
-                    if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
-                        $stmt = $pdo->prepare("
-                            SELECT 
-                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
-                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
-                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
-                            FROM sales s
-                            LEFT JOIN identity_master im ON im.id = s.identity_id
-                            WHERE DATE(s.created_at) = :today
-                              AND UPPER(TRIM(COALESCE(NULLIF(s.citizen_id, ''), im.citizen_id, ''))) = :citizen_id
-                        ");
-                    } elseif ($hasSalesCitizenCol) {
-                        $stmt = $pdo->prepare("
-                            SELECT 
-                                COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-                                COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-                                COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-                            FROM sales
-                            WHERE DATE(created_at) = :today
-                              AND UPPER(TRIM(COALESCE(citizen_id, ''))) = :citizen_id
-                        ");
-                    } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
-                        $stmt = $pdo->prepare("
-                            SELECT 
-                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
-                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
-                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
-                            FROM sales s
-                            INNER JOIN identity_master im ON im.id = s.identity_id
-                            WHERE DATE(s.created_at) = :today
-                              AND UPPER(TRIM(COALESCE(im.citizen_id, ''))) = :citizen_id
-                        ");
-                    } else {
-                        $stmt = null;
+                    $totals = [
+                        'total_bandage' => 0,
+                        'total_ifaks' => 0,
+                        'total_painkiller' => 0,
+                    ];
+
+                    $selectCheckCols = "s.qty_bandage, s.qty_ifaks, s.qty_painkiller";
+                    $joinCheckSql = "";
+                    if ($hasSalesCitizenCol) {
+                        $selectCheckCols .= ", s.citizen_id AS sales_citizen_id";
+                    }
+                    if ($hasSalesIdentityCol && $hasIdentityMaster) {
+                        $selectCheckCols .= ", im.citizen_id AS master_citizen_id";
+                        $joinCheckSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
                     }
 
-                    if ($stmt) {
-                        $stmt->execute([
-                            ':citizen_id' => $citizenId,
-                            ':today'      => $todayDate,
-                        ]);
-                        $totals = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
-                            'total_bandage' => 0,
-                            'total_ifaks' => 0,
-                            'total_painkiller' => 0,
-                        ];
-                    } else {
-                        $totals = [
-                            'total_bandage' => 0,
-                            'total_ifaks' => 0,
-                            'total_painkiller' => 0,
-                        ];
+                    if ($hasSalesCitizenCol || ($hasSalesIdentityCol && $hasIdentityMaster)) {
+                        try {
+                            $stmt = $pdo->prepare("
+                                SELECT {$selectCheckCols}
+                                FROM sales s
+                                {$joinCheckSql}
+                                WHERE DATE(s.created_at) = :today
+                            ");
+                            $stmt->execute([':today' => $todayDate]);
+                            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                                $rowCid = farmasiNormalizeCitizenId((string)(($r['sales_citizen_id'] ?? '') !== '' ? $r['sales_citizen_id'] : ($r['master_citizen_id'] ?? '')));
+                                if ($rowCid !== '' && $rowCid === $citizenId) {
+                                    $totals['total_bandage'] += (int)$r['qty_bandage'];
+                                    $totals['total_ifaks'] += (int)$r['qty_ifaks'];
+                                    $totals['total_painkiller'] += (int)$r['qty_painkiller'];
+                                }
+                            }
+                        } catch (Throwable $e) {
+                            app_log('DAILY CHECK ERROR: ' . $e->getMessage());
+                        }
                     }
 
                     // ===============================
@@ -1365,105 +1354,83 @@ if (!empty($onlineMedics) && !empty($_SESSION['user_rh']['id'])) {
     }
 }
 
-// Totals harian per Citizen ID untuk limit-check di JS (DETEKSI HANYA VIA CITIZEN ID)
+// Totals & detail harian per Citizen ID untuk limit-check di JS (DETEKSI HANYA VIA CITIZEN ID)
 $dailyTotalsJS = [];
 $dailyDetailJS = [];
 
-if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
-    $cidExpr = "UPPER(TRIM(COALESCE(NULLIF(s.citizen_id, ''), im.citizen_id, '')))";
-    $joinSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
-} elseif ($hasSalesCitizenCol) {
-    $cidExpr = "UPPER(TRIM(COALESCE(s.citizen_id, '')))";
-    $joinSql = "";
-} elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
-    $cidExpr = "UPPER(TRIM(COALESCE(im.citizen_id, '')))";
-    $joinSql = "INNER JOIN identity_master im ON im.id = s.identity_id";
-} else {
-    $cidExpr = "''";
-    $joinSql = "";
-}
-
-if ($cidExpr !== "''") {
-    $stmtDailyTotals = $pdo->prepare("
-        SELECT {$cidExpr} AS citizen_id,
-               COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
-               COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
-               COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
-        FROM sales s
-        {$joinSql}
-        WHERE DATE(s.created_at) = :today
-          AND {$cidExpr} <> ''
-        GROUP BY {$cidExpr}
-    ");
-    $stmtDailyTotals->execute([':today' => $todayDate]);
-    $dailyTotalsRows = $stmtDailyTotals->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($dailyTotalsRows as $row) {
-        $key = farmasiNormalizeCitizenId((string)($row['citizen_id'] ?? ''));
-        if ($key === '') {
-            continue;
+if ($hasSalesCitizenCol || ($hasSalesIdentityCol && $hasIdentityMaster)) {
+    try {
+        $dailyCols = "s.consumer_name, s.medic_name, s.package_name, s.created_at, s.qty_bandage, s.qty_ifaks, s.qty_painkiller";
+        $dailyJoinSql = "";
+        if ($hasSalesCitizenCol) {
+            $dailyCols .= ", s.citizen_id AS sales_citizen_id";
         }
-        $dailyTotalsJS[$key] = [
-            'bandage'    => (int)$row['total_bandage'],
-            'ifaks'      => (int)$row['total_ifaks'],
-            'painkiller' => (int)$row['total_painkiller'],
-        ];
-    }
-
-    // Detail transaksi harian per Citizen ID (untuk ditampilkan di warning JS)
-    $stmtDailyDetail = $pdo->prepare("
-        SELECT {$cidExpr} AS citizen_id,
-               s.consumer_name, s.medic_name, s.package_name, s.created_at,
-               s.qty_bandage, s.qty_ifaks, s.qty_painkiller
-        FROM sales s
-        {$joinSql}
-        WHERE DATE(s.created_at) = :today
-          AND {$cidExpr} <> ''
-        ORDER BY s.created_at ASC
-    ");
-    $stmtDailyDetail->execute([':today' => $todayDate]);
-    $detailRows = $stmtDailyDetail->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($detailRows as $row) {
-        $key = farmasiNormalizeCitizenId((string)($row['citizen_id'] ?? ''));
-        if ($key === '') {
-            continue;
+        if ($hasSalesIdentityCol && $hasIdentityMaster) {
+            $dailyCols .= ", im.citizen_id AS master_citizen_id";
+            $dailyJoinSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
         }
-        if (!isset($dailyDetailJS[$key])) {
-            $dailyDetailJS[$key] = [];
+
+        $stmtDailyRows = $pdo->prepare("
+            SELECT {$dailyCols}
+            FROM sales s
+            {$dailyJoinSql}
+            WHERE DATE(s.created_at) = :today
+            ORDER BY s.created_at ASC
+        ");
+        $stmtDailyRows->execute([':today' => $todayDate]);
+        $detailRows = $stmtDailyRows->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($detailRows as $row) {
+            $rawCid = trim((string)($row['sales_citizen_id'] ?? ''));
+            if ($rawCid === '') {
+                $rawCid = trim((string)($row['master_citizen_id'] ?? ''));
+            }
+            $key = farmasiNormalizeCitizenId($rawCid);
+            if ($key === '') {
+                continue;
+            }
+
+            if (!isset($dailyTotalsJS[$key])) {
+                $dailyTotalsJS[$key] = [
+                    'bandage'    => 0,
+                    'ifaks'      => 0,
+                    'painkiller' => 0,
+                ];
+            }
+            $dailyTotalsJS[$key]['bandage']    += (int)$row['qty_bandage'];
+            $dailyTotalsJS[$key]['ifaks']      += (int)$row['qty_ifaks'];
+            $dailyTotalsJS[$key]['painkiller'] += (int)$row['qty_painkiller'];
+
+            if (!isset($dailyDetailJS[$key])) {
+                $dailyDetailJS[$key] = [];
+            }
+            $dailyDetailJS[$key][] = [
+                'citizen_id'    => $key,
+                'consumer_name' => trim((string)$row['consumer_name']),
+                'medic'         => $row['medic_name'],
+                'package'       => $row['package_name'],
+                'time'          => formatTanggalID($row['created_at']),
+                'bandage'       => (int)$row['qty_bandage'],
+                'ifaks'         => (int)$row['qty_ifaks'],
+                'painkiller'    => (int)$row['qty_painkiller'],
+            ];
         }
-        $dailyDetailJS[$key][] = [
-            'citizen_id'    => $key,
-            'consumer_name' => trim((string)$row['consumer_name']),
-            'medic'         => $row['medic_name'],
-            'package'       => $row['package_name'],
-            'time'          => formatTanggalID($row['created_at']),
-            'bandage'       => (int)$row['qty_bandage'],
-            'ifaks'         => (int)$row['qty_ifaks'],
-            'painkiller'    => (int)$row['qty_painkiller'],
-        ];
+    } catch (Throwable $e) {
+        app_log('DAILY SUMMARY ERROR: ' . $e->getMessage());
+        $dailyTotalsJS = [];
+        $dailyDetailJS = [];
     }
 }
 
 // Ambil data transaksi sesuai filter tanggal.
 // Default: hanya transaksi milik medis aktif (session).
 // Jika ?show_all=1 → tampilkan semua medis.
-if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
-    $selectCitizen = "COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS display_citizen_id";
-    $salesJoin = "LEFT JOIN identity_master im ON im.id = s.identity_id";
-} elseif ($hasSalesCitizenCol) {
-    $selectCitizen = "NULLIF(TRIM(s.citizen_id), '') AS display_citizen_id";
-    $salesJoin = "";
-} elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
-    $selectCitizen = "NULLIF(TRIM(im.citizen_id), '') AS display_citizen_id";
-    $salesJoin = "LEFT JOIN identity_master im ON im.id = s.identity_id";
-} else {
-    $selectCitizen = "NULL AS display_citizen_id";
-    $salesJoin = "";
-}
+$useIdentityJoin = ($hasSalesIdentityCol && $hasIdentityMaster);
+$selectCitizen = $useIdentityJoin ? ", im.citizen_id AS master_citizen_id" : "";
+$salesJoin = $useIdentityJoin ? "LEFT JOIN identity_master im ON im.id = s.identity_id" : "";
 
 $sqlSales = "
-    SELECT s.*, {$selectCitizen}
+    SELECT s.*{$selectCitizen}
     FROM sales s
     {$salesJoin}
     WHERE s.created_at >= :start
@@ -1488,6 +1455,15 @@ $sqlSales .= " ORDER BY s.created_at DESC";
 $stmtSales = $pdo->prepare($sqlSales);
 $stmtSales->execute($paramsSales);
 $filteredSales = $stmtSales->fetchAll(PDO::FETCH_ASSOC);
+
+foreach ($filteredSales as &$saleRow) {
+    $rawCid = trim((string)($saleRow['citizen_id'] ?? ''));
+    if ($rawCid === '') {
+        $rawCid = trim((string)($saleRow['master_citizen_id'] ?? ''));
+    }
+    $saleRow['display_citizen_id'] = farmasiNormalizeCitizenId($rawCid);
+}
+unset($saleRow);
 
 // ======================================================
 // EXPORT EXCEL (FINAL - SATU KALI SAJA)
