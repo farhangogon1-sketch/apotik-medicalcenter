@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medic Anatomy 3D | Atlas Anatomi Manusia Interaktif</title>
+  <meta name="description" content="Eksplorasi anatomi tubuh manusia interaktif 3D berbasis WebGL Three.js. Jelajahi organ dalam, rangka tulang, sistem saraf, dan otot dengan visualisasi medis presisi tinggi." />
+  
+  <!-- Google Fonts: Plus Jakarta Sans + Inter + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <script type="module" crossorigin src="./assets/main-Wbar3Bju.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/organDetails-BvUDRlFe.js">
+  <link rel="stylesheet" crossorigin href="./assets/organDetails-BwWja3ue.css">
+</head>
+<body>
+  <div id="app-root" class="app-layout">
+
+    <!-- Top App Navigation Bar -->
+    <header class="app-header" id="app-header">
+      <div class="header-brand">
+        <div class="brand-symbol">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">
+            Medic Anatomy <span class="badge-version">3D</span>
+          </h1>
+          <p class="brand-subtitle">Atlas Anatomi Medis Interaktif</p>
+        </div>
+      </div>
+
+      <!-- Center Page Switcher Nav -->
+      <nav class="header-nav-tabs">
+        <a href="./" class="nav-tab-link active">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/></svg>
+          3D Full Body
+        </a>
+        <a href="./organ-study.html" class="nav-tab-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          Studio Organ (Detail 1 per 1)
+        </a>
+      </nav>
+
+      <!-- Center Viewport Modes -->
+      <div class="header-modes">
+        <button id="btn-mode-standard" class="btn-mode active" title="Tampilan Standar PBR">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/></svg>
+          Standar
+        </button>
+        <button id="btn-mode-xray" class="btn-mode" title="Mode Transparan X-Ray">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h20M12 2v20M5 5l14 14M5 19L19 5"/></svg>
+          X-Ray
+        </button>
+        <button id="btn-mode-wireframe" class="btn-mode" title="Mode Wireframe Poligon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+          Wireframe
+        </button>
+        <button id="btn-toggle-slice" class="btn-mode" title="Pemotong Cross-Section CT/MRI">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2v20"/></svg>
+          CT Slice
+        </button>
+      </div>
+
+      <!-- Right Header Actions -->
+      <div class="header-actions">
+        <button id="btn-turntable" class="btn-action" title="Putar Otomatis 360°">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l6.73-6.19"/></svg>
+          <span class="action-label">360° Spin</span>
+        </button>
+        <button id="btn-reset-cam" class="btn-action" title="Reset Posisi Kamera">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span class="action-label">Reset</span>
+        </button>
+        <button id="btn-screenshot" class="btn-action btn-highlight" title="Ambil Tangkapan Layar HD">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span class="action-label">Capture</span>
+        </button>
+        <button id="btn-info-modal" class="btn-action" title="Panduan & Informasi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="app-body">
+      
+      <!-- Left Sidebar: Layer Systems & CT Slicing -->
+      <aside class="sidebar-left" id="sidebar-left">
+        <div class="sidebar-tabs">
+          <button id="tab-btn-layers" class="tab-btn active">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            Lapisan Anatomi
+          </button>
+          <button id="tab-btn-slice" class="tab-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/></svg>
+            CT Cross-Section
+          </button>
+        </div>
+
+        <!-- Layers Panel Content -->
+        <div id="panel-layers-content" class="tab-content active">
+          <div class="panel-section-header">
+            <h3>Sistem Organ 3D</h3>
+            <span class="badge-counter" id="active-layers-count">2 Aktif</span>
+          </div>
+          <p class="section-hint">Nyalakan lapisan dan geser slider untuk mengatur transparansi organ.</p>
+
+          <div class="layer-cards-list" id="layers-list">
+            <!-- Dynamically injected via JavaScript -->
+          </div>
+
+          <div class="quick-presets-group">
+            <div class="group-title">Preset Cepat:</div>
+            <div class="preset-buttons">
+              <button id="preset-vital-only" class="btn-preset">Hanya Organ Vital</button>
+              <button id="preset-skeleton-vital" class="btn-preset">Organ + Rangka</button>
+              <button id="preset-show-all" class="btn-preset">Buka Semua</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CT Slicing Panel Content -->
+        <div id="panel-slice-content" class="tab-content">
+          <div class="panel-section-header">
+            <h3>Pemotong Anatomi (CT Scan)</h3>
+            <span class="badge-status">Cross-Section</span>
+          </div>
+          <p class="section-hint">Potong model pada bidang anatomi untuk melihat struktur internal.</p>
+
+          <div class="slice-controls-wrapper">
+            <!-- Axial / Transverse (Tingkat Ketinggian) -->
+            <div class="slice-card">
+              <div class="slice-card-header">
+                <span class="slice-label">Bidang Aksial (Transversal - Atas/Bawah)</span>
+                <label class="switch-mini">
+                  <input type="checkbox" id="toggle-slice-axial">
+                  <span class="slider-round"></span>
+                </label>
+              </div>
+              <input type="range" id="slider-slice-axial" min="-40" max="40" value="0" class="medical-slider" disabled>
+            </div>
+
+            <!-- Sagittal (Kiri / Kanan) -->
+            <div class="slice-card">
+              <div class="slice-card-header">
+                <span class="slice-label">Bidang Sagital (Kiri / Kanan)</span>
+                <label class="switch-mini">
+                  <input type="checkbox" id="toggle-slice-sagittal">
+                  <span class="slider-round"></span>
+                </label>
+              </div>
+              <input type="range" id="slider-slice-sagittal" min="-30" max="30" value="0" class="medical-slider" disabled>
+            </div>
+
+            <!-- Coronal (Depan / Belakang) -->
+            <div class="slice-card">
+              <div class="slice-card-header">
+                <span class="slice-label">Bidang Koronal (Depan / Belakang)</span>
+                <label class="switch-mini">
+                  <input type="checkbox" id="toggle-slice-coronal">
+                  <span class="slider-round"></span>
+                </label>
+              </div>
+              <input type="range" id="slider-slice-coronal" min="-30" max="30" value="0" class="medical-slider" disabled>
+            </div>
+
+            <button id="btn-reset-slices" class="btn-reset-slice">Reset Semua Bidang Potong</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center 3D Viewport -->
+      <main class="viewport-center" id="viewport-center">
+        <div id="viewport-canvas-container" class="canvas-container"></div>
+
+        <!-- Non-intrusive Canvas Hint Banner -->
+        <div class="canvas-hint-pill" id="viewport-hint-pill">
+          <span class="hint-pulse-dot"></span>
+          <span class="hint-text">Arahkan kursor atau klik garis petunjuk / bagian anatomi untuk melihat penjelasan</span>
+        </div>
+
+        <!-- Interactive 3D Anatomy Part Tooltip (Follows cursor) -->
+        <div id="part-tooltip" class="study-part-tooltip hidden">
+          <div class="tooltip-header">
+            <span class="tooltip-badge" id="tooltip-part-system">SISTEM ORGAN</span>
+            <span class="tooltip-pulse-glow"></span>
+          </div>
+          <div class="tooltip-body">
+            <h4 class="tooltip-title-id" id="tooltip-part-title-id">Garis Petunjuk Anatomi</h4>
+            <span class="tooltip-title-la" id="tooltip-part-title-la">Terminologia Anatomica</span>
+            <p class="tooltip-desc" id="tooltip-part-desc">Penjelasan klinis fungsi bagian ini...</p>
+          </div>
+          <div class="tooltip-footer">
+            <span class="tooltip-action-hint">Klik bagian untuk inspeksi medis detail</span>
+          </div>
+        </div>
+
+        <!-- Floating Camera Presets Bar -->
+        <div class="camera-presets-bar" id="camera-presets-bar">
+          <span class="cam-bar-label">Sudut Pandang:</span>
+          <button class="btn-cam" data-view="anterior">Depan (Anterior)</button>
+          <button class="btn-cam" data-view="posterior">Belakang (Posterior)</button>
+          <button class="btn-cam" data-view="lateral-right">Kanan</button>
+          <button class="btn-cam" data-view="lateral-left">Kiri</button>
+          <button class="btn-cam" data-view="superior">Atas</button>
+          <button class="btn-cam" data-view="inferior">Bawah</button>
+        </div>
+
+        <!-- Loading Overlay with High-Tech Medical Scanner -->
+        <div id="loading-overlay" class="loading-overlay">
+          <div class="scanner-box">
+            <div class="scanner-laser"></div>
+            <div class="scanner-circle">
+              <svg viewBox="0 0 100 100" class="circle-svg">
+                <circle cx="50" cy="50" r="42" class="circle-bg" />
+                <circle cx="50" cy="50" r="42" id="loading-circle-bar" class="circle-progress" />
+              </svg>
+              <div class="circle-number" id="loading-percent">0%</div>
+            </div>
+            <div class="scanner-status" id="loading-status-text">Memuat Model 3D Anatomi...</div>
+            <div class="scanner-filename" id="loading-detail-text">Menghubungkan ke Z-Anatomy Database</div>
+            <div class="scanner-tip">
+              <span class="tip-badge">Tips Anatomi:</span>
+              <span id="scanner-tip-text">Jantung memompa sekitar 7.500 liter darah segar setiap harinya.</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Sidebar: Medical Inspector & Search Engine -->
+      <aside class="sidebar-right" id="sidebar-right">
+        <!-- Live Search Bar -->
+        <div class="search-box-wrapper">
+          <div class="search-input-group">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="anatomy-search-input" placeholder="Cari organ (Jantung, Paru, Hati, Tulang...)" autocomplete="off">
+            <button id="btn-clear-search" class="btn-clear" style="display:none;">✕</button>
+          </div>
+          <!-- Auto-suggest List -->
+          <div id="search-suggestions" class="search-suggestions" style="display:none;"></div>
+        </div>
+
+        <!-- Organ Quick Explorer (Jelajah Cepat Organ Dalam) -->
+        <div class="organ-explorer-card">
+          <div class="organ-explorer-header">
+            <div class="explorer-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              Jelajah Organ Dalam
+            </div>
+            <span class="explorer-hint">Klik untuk inspeksi</span>
+          </div>
+          <div class="organ-pill-grid" id="organ-quick-pills">
+            <button class="organ-pill" data-keyword="heart"><span class="pill-dot heart"></span>Jantung</button>
+            <button class="organ-pill" data-keyword="lung"><span class="pill-dot lung"></span>Paru-Paru</button>
+            <button class="organ-pill" data-keyword="liver"><span class="pill-dot liver"></span>Hati (Liver)</button>
+            <button class="organ-pill" data-keyword="stomach"><span class="pill-dot stomach"></span>Lambung</button>
+            <button class="organ-pill" data-keyword="kidney"><span class="pill-dot kidney"></span>Ginjal</button>
+            <button class="organ-pill" data-keyword="pancreas"><span class="pill-dot pancreas"></span>Pankreas</button>
+            <button class="organ-pill" data-keyword="gallbladder"><span class="pill-dot gallbladder"></span>Empedu</button>
+            <button class="organ-pill" data-keyword="spleen"><span class="pill-dot spleen"></span>Limpa</button>
+            <button class="organ-pill" data-keyword="colon"><span class="pill-dot colon"></span>Usus Besar</button>
+            <button class="organ-pill" data-keyword="jejunum"><span class="pill-dot jejunum"></span>Usus Halus</button>
+            <button class="organ-pill" data-keyword="bladder"><span class="pill-dot bladder"></span>Kandung Kemih</button>
+            <button class="organ-pill" data-keyword="trachea"><span class="pill-dot trachea"></span>Trakea</button>
+          </div>
+        </div>
+
+        <!-- Anatomical Inspector Card -->
+        <div class="inspector-card" id="inspector-card">
+
+          <!-- Default State: Body Systems Overview (shown when nothing selected) -->
+          <div id="inspector-default-state">
+            <div class="default-state-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              <span>Sistem Tubuh Manusia</span>
+            </div>
+            <p class="default-state-hint">Klik bagian pada model 3D atau pilih organ di bawah untuk melihat detail anatomi lengkap.</p>
+            <div class="body-systems-grid">
+              <div class="system-mini-card" data-system="kardiovaskular">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>
+                <span class="sys-name">Kardiovaskular</span>
+                <span class="sys-desc">Jantung &amp; Pembuluh Darah</span>
+              </div>
+              <div class="system-mini-card" data-system="rangka">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 10c.7-.7 1.69-1 2.5-1a2.5 2.5 0 1 1 0 5c-.79 0-1.78-.3-2.5-1L7 21c-.7.7-1.69 1-2.5 1a2.5 2.5 0 1 1 0-5c.79 0 1.78.3 2.5 1Z"/></svg></span>
+                <span class="sys-name">Rangka</span>
+                <span class="sys-desc">206 Tulang Dewasa</span>
+              </div>
+              <div class="system-mini-card" data-system="pencernaan">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v7M12 15v7M5 12H2M22 12h-3"/></svg></span>
+                <span class="sys-name">Pernapasan</span>
+                <span class="sys-desc">Paru, Trakea, Bronkus</span>
+              </div>
+              <div class="system-mini-card" data-system="pencernaan">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h12M4 12h16M7 6h10"/></svg></span>
+                <span class="sys-name">Pencernaan</span>
+                <span class="sys-desc">Lambung, Usus, Hati</span>
+              </div>
+              <div class="system-mini-card" data-system="saraf">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="3"/><path d="M12 8v4M9 15l3-3 3 3M6 20l3-5M18 20l-3-5"/></svg></span>
+                <span class="sys-name">Saraf</span>
+                <span class="sys-desc">Otak &amp; 86M Neuron</span>
+              </div>
+              <div class="system-mini-card" data-system="otot">
+                <span class="sys-icon-svg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                <span class="sys-name">Otot</span>
+                <span class="sys-desc">640+ Otot Skelet</span>
+              </div>
+            </div>
+            <div class="anatomy-fun-fact">
+              <span class="fun-fact-badge">Fakta Klinis</span>
+              <span id="fun-fact-text">Tubuh manusia terdiri dari sekitar 37 triliun sel yang bekerja bersama membentuk 11 sistem organ utama.</span>
+            </div>
+          </div>
+
+          <!-- Detail State: Shown when organ is selected -->
+          <div id="inspector-detail-state" style="display:none;">
+            <div class="inspector-header">
+              <div class="system-badge" id="part-system-badge">SISTEM VITAL</div>
+              <div class="organ-color-dot" id="part-color-dot"></div>
+              <button id="btn-inspector-back" class="btn-inspector-back" title="Kembali ke overview">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+
+            <h2 class="organ-title-id" id="part-title-id">Pilih Organ Tubuh</h2>
+            <div class="organ-title-latin" id="part-title-latin">Terminologia Anatomica</div>
+
+            <!-- Vital Stats Row -->
+            <div class="vital-stats-row" id="part-vital-stats-row">
+              <div class="vital-stat-chip" id="chip-weight" style="display:none;">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span id="part-weight-val">—</span>
+              </div>
+              <div class="vital-stat-chip" id="chip-location">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span id="part-region-val">—</span>
+              </div>
+            </div>
+
+            <div class="medical-divider"></div>
+
+            <!-- Description Section -->
+            <div class="info-section">
+              <div class="section-caption">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                Deskripsi Klinis
+              </div>
+              <p class="section-paragraph" id="part-desc-val">Pilih organ untuk melihat deskripsi.</p>
+            </div>
+
+            <!-- Physiology Section (from DETAILED_ORGANS) -->
+            <div class="info-section" id="section-physiology" style="display:none;">
+              <div class="section-caption">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                Fisiologi & Fungsi
+              </div>
+              <p class="section-paragraph physiology-text" id="part-physiology-val"></p>
+            </div>
+
+            <!-- Substructures Section (from DETAILED_ORGANS) -->
+            <div class="info-section" id="section-substructures" style="display:none;">
+              <div class="section-caption">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                Substruktur Anatomi
+              </div>
+              <div class="substructures-list" id="part-substructures-list"></div>
+            </div>
+
+            <!-- Clinical Conditions (from DETAILED_ORGANS) -->
+            <div class="info-section" id="section-clinical" style="display:none;">
+              <div class="section-caption">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                Kondisi Klinis Terkait
+              </div>
+              <div class="clinical-conditions-list" id="part-clinical-list"></div>
+            </div>
+
+            <!-- Fact Box -->
+            <div class="fact-box" id="part-fact-box">
+              <div class="fact-title">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                Fakta Klinis
+              </div>
+              <div class="fact-text" id="part-fact-val">—</div>
+            </div>
+
+            <!-- Health Tips (from DETAILED_ORGANS) -->
+            <div class="health-tips-box" id="section-health-tips" style="display:none;">
+              <div class="tips-title">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                Tips Kesehatan
+              </div>
+              <div class="tips-text" id="part-health-tips-val"></div>
+            </div>
+
+            <!-- Inspector Actions -->
+            <div class="inspector-actions">
+              <button id="btn-focus-part" class="btn-inspect-action btn-inspect-focus" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                Fokus & Perbesar
+              </button>
+              <button id="btn-isolate-part" class="btn-inspect-action" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                Isolasi
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Telemetry & Diagnostic Stats -->
+        <div class="stats-card">
+          <div class="stats-header">Status Diagnostik 3D</div>
+          <div class="stats-grid">
+            <div class="stat-item">
+              <span class="stat-num" id="stat-meshes">0</span>
+              <span class="stat-lbl">Meshes Aktif</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-num" id="stat-fps">60 FPS</span>
+              <span class="stat-lbl">Rendering WebGL</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-num">PBR Shaders</span>
+              <span class="stat-lbl">Material Engine</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-num">CC BY-SA 4.0</span>
+              <span class="stat-lbl">Lisensi Terbuka</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- Help & Guide Modal -->
+    <div id="guide-modal" class="modal-overlay" style="display:none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Panduan Eksplorasi 3D Medic Anatomy</h3>
+          <button id="btn-close-modal" class="btn-modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="guide-grid">
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="7"/><line x1="12" y1="6" x2="12" y2="10"/></svg></div>
+              <div class="guide-title">Putar & Orbit 360°</div>
+              <div class="guide-desc">Klik kiri dan seret mouse pada kanvas untuk memutar model dari berbagai sudut pandang.</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>
+              <div class="guide-title">Zoom In / Out</div>
+              <div class="guide-desc">Gunakan scroll roda mouse untuk memperbesar detail organ atau melihat anatomi makro.</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v7M10 10.5V6a2 2 0 0 0-4 0v8M6 14v-1a2 2 0 0 0-4 0v5a7 7 0 0 0 7 7h3a7 7 0 0 0 7-7v-6a2 2 0 0 0-4 0v3"/></svg></div>
+              <div class="guide-title">Geser (Pan)</div>
+              <div class="guide-desc">Klik kanan dan seret mouse untuk menggeser posisi model ke samping, atas, atau bawah.</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
+              <div class="guide-title">Inspeksi Organ</div>
+              <div class="guide-desc">Klik langsung pada organ atau gunakan pencarian untuk melihat nama Latin dan fungsi medisnya.</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h20M12 2v20M5 5l14 14M5 19L19 5"/></svg></div>
+              <div class="guide-title">X-Ray & Slider</div>
+              <div class="guide-desc">Atur slider transparansi pada setiap lapisan untuk melihat organ yang berada di balik otot atau tulang.</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
+              <div class="guide-title">CT Cross-Section</div>
+              <div class="guide-desc">Gunakan fitur CT Slice untuk memotong model secara aksial, sagital, atau koronal.</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-close-modal-footer" class="btn-primary">Mulai Eksplorasi</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</body>
+</html>
