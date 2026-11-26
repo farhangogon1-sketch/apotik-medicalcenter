@@ -294,19 +294,34 @@ if ($userId) {
             // SET OFFLINE
             // =========================
             function setOffline(auto = false) {
+                const performOffline = () => {
+                    fetch(window.emsUrl('/actions/set_farmasi_offline.php'), {
+                            method: 'POST',
+                            credentials: 'same-origin'
+                        })
+                        .then(() => {
+                            if (offlineTimer) clearInterval(offlineTimer);
+                            removeModal();
+                        });
+                };
+
                 if (!auto) {
+                    if (window.emsConfirmDialog) {
+                        window.emsConfirmDialog({
+                            title: 'Konfirmasi Offline',
+                            message: 'Anda akan diset OFFLINE dan tidak menerima transaksi farmasi. Lanjutkan?',
+                            confirmText: 'Ya, Set Offline',
+                            danger: true,
+                            onConfirm: performOffline
+                        });
+                        return;
+                    }
                     if (!confirm('Anda akan diset OFFLINE dan tidak menerima transaksi farmasi. Lanjutkan?')) {
                         return;
                     }
                 }
 
-                fetch(window.emsUrl('/actions/set_farmasi_offline.php'), {
-                        method: 'POST'
-                    })
-                    .then(() => {
-                        if (offlineTimer) clearInterval(offlineTimer);
-                        removeModal();
-                    });
+                performOffline();
             }
 
             // =========================

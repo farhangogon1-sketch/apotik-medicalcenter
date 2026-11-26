@@ -20,7 +20,7 @@ $userStmt->execute([$sessionUserId]);
 $userRow = $stmtRow = $userStmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$userRow || (int)$userRow['is_active'] !== 1 || (int)$userRow['is_verified'] !== 1) {
-    ems_start_session();
+    ems_start_session(true);
     $_SESSION = [];
     session_destroy();
     ems_clear_remember_cookie();
@@ -31,7 +31,7 @@ if (!$userRow || (int)$userRow['is_active'] !== 1 || (int)$userRow['is_verified'
 // Jika cookie remember_login tersedia, validasi juga tokennya
 if ($rememberCookie !== '') {
     if (!str_contains($rememberCookie, ':')) {
-        ems_start_session();
+        ems_start_session(true);
         $_SESSION = [];
         session_destroy();
         ems_clear_remember_cookie();
@@ -43,7 +43,7 @@ if ($rememberCookie !== '') {
     $userId = (int)$userId;
 
     if ($userId <= 0 || $token === '' || $userId !== $sessionUserId) {
-        ems_start_session();
+        ems_start_session(true);
         $_SESSION = [];
         session_destroy();
         ems_clear_remember_cookie();
@@ -67,7 +67,7 @@ if ($rememberCookie !== '') {
         }
     }
 
-    ems_start_session();
+    ems_start_session(true);
     $_SESSION = [];
     session_destroy();
     ems_clear_remember_cookie();

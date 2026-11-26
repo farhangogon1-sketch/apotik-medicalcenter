@@ -4,7 +4,7 @@ ems_start_session();
 require_once __DIR__ . '/../assets/design/ui/icon.php';
 
 // Jika sudah login (session atau remember_login), langsung arahkan ke dashboard agar tablet tidak stuck di halaman login
-if (empty($_GET['error']) && empty($_SESSION['error']) && empty($_SESSION['success'])) {
+if (empty($_GET['logged_out']) && empty($_GET['error']) && empty($_SESSION['error']) && empty($_SESSION['success'])) {
     if (!empty($_SESSION['user_rh']['id'])) {
         $pos = strtolower(trim((string)($_SESSION['user_rh']['position'] ?? '')));
         header('Location: ' . ($pos === 'trainee' ? '/dashboard/index.php' : '/dashboard/rekap_farmasi.php'));

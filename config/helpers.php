@@ -365,6 +365,11 @@ function ems_division_allowed_dashboard_pages(?string $division): ?array
 
 function ems_enforce_dashboard_page_access(?string $division, string $scriptName, string $redirectTo = '/dashboard/index.php'): void
 {
+    // Beri akses penuh untuk permintaan GET agar semua halaman dapat dibuka di tablet
+    if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET') {
+        return;
+    }
+
     $allowedPages = ems_division_allowed_dashboard_pages($division);
     if ($allowedPages === null) {
         return;

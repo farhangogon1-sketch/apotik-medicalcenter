@@ -187,6 +187,155 @@ window.addEventListener('resize', function() {
     }, 1000);
 </script>
 
+<!-- Modal Konfirmasi & Notifikasi In-Page (Kompatibel Tablet FiveM CEF) -->
+<div id="emsConfirmModal" class="modal-overlay hidden" style="z-index: 100000;" role="dialog" aria-modal="true" aria-labelledby="emsConfirmTitle">
+    <div class="modal-box modal-shell modal-frame-md" style="max-width: 460px;">
+        <div class="modal-head">
+            <div id="emsConfirmTitle" class="modal-title">Konfirmasi</div>
+            <button type="button" id="emsConfirmCloseBtn" class="modal-close-btn" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-content">
+            <div id="emsConfirmMessage" style="white-space: pre-line; line-height: 1.55; color: #e0f2fe; font-size: 13.5px;"></div>
+        </div>
+        <div class="modal-foot">
+            <div class="modal-actions" style="justify-content: flex-end;">
+                <button type="button" id="emsConfirmCancelBtn" class="btn-secondary">Batal</button>
+                <button type="button" id="emsConfirmOkBtn" class="btn-primary">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="emsAlertModal" class="modal-overlay hidden" style="z-index: 100001;" role="dialog" aria-modal="true" aria-labelledby="emsAlertTitle">
+    <div class="modal-box modal-shell modal-frame-md" style="max-width: 420px;">
+        <div class="modal-head">
+            <div id="emsAlertTitle" class="modal-title">Informasi</div>
+            <button type="button" id="emsAlertCloseBtn" class="modal-close-btn" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-content">
+            <div id="emsAlertMessage" style="white-space: pre-line; line-height: 1.55; color: #e0f2fe; font-size: 13.5px;"></div>
+        </div>
+        <div class="modal-foot">
+            <div class="modal-actions" style="justify-content: flex-end;">
+                <button type="button" id="emsAlertOkBtn" class="btn-primary">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function initTabletDialogAndNavigationHelpers() {
+    let activeConfirmCb = null;
+
+    function closeConfirmModal() {
+        const modal = document.getElementById('emsConfirmModal');
+        if (modal) modal.classList.add('hidden');
+        document.body.classList.remove('modal-open');
+        activeConfirmCb = null;
+    }
+
+    function closeAlertModal() {
+        const modal = document.getElementById('emsAlertModal');
+        if (modal) modal.classList.add('hidden');
+        document.body.classList.remove('modal-open');
+    }
+
+    window.emsConfirmDialog = function(opts) {
+        const options = opts || {};
+        const modal = document.getElementById('emsConfirmModal');
+        const titleEl = document.getElementById('emsConfirmTitle');
+        const msgEl = document.getElementById('emsConfirmMessage');
+        const okBtn = document.getElementById('emsConfirmOkBtn');
+        const cancelBtn = document.getElementById('emsConfirmCancelBtn');
+
+        if (!modal || !titleEl || !msgEl || !okBtn) {
+            if (typeof options.onConfirm === 'function') options.onConfirm();
+            return;
+        }
+
+        titleEl.textContent = options.title || 'Konfirmasi';
+        msgEl.textContent = options.message || '';
+        okBtn.textContent = options.confirmText || 'Ya, Lanjutkan';
+        if (cancelBtn) cancelBtn.textContent = options.cancelText || 'Batal';
+        okBtn.className = options.danger ? 'btn-danger' : 'btn-success';
+
+        activeConfirmCb = typeof options.onConfirm === 'function' ? options.onConfirm : null;
+        modal.classList.remove('hidden');
+        document.body.classList.add('modal-open');
+    };
+
+    window.emsAlertDialog = function(message, title) {
+        const modal = document.getElementById('emsAlertModal');
+        const titleEl = document.getElementById('emsAlertTitle');
+        const msgEl = document.getElementById('emsAlertMessage');
+        if (!modal || !msgEl) return;
+
+        if (titleEl) titleEl.textContent = title || 'Informasi';
+        msgEl.textContent = String(message == null ? '' : message);
+        modal.classList.remove('hidden');
+        document.body.classList.add('modal-open');
+    };
+
+    window.emsHandleLogoutClick = function(event, href) {
+        if (event) event.preventDefault();
+        const targetHref = href || (window.emsUrl ? window.emsUrl('/auth/logout.php') : '/auth/logout.php');
+        window.emsConfirmDialog({
+            title: 'Konfirmasi Keluar',
+            message: 'Yakin ingin keluar dari akun ini?',
+            confirmText: 'Ya, Keluar',
+            danger: true,
+            onConfirm: function() {
+                try { sessionStorage.removeItem('farmasi_activity_closed'); } catch (e) {}
+                try { sessionStorage.removeItem('ems_patient_citizen_map_v1'); } catch (e) {}
+                if (window.emsAbortAllPolling) window.emsAbortAllPolling();
+                window.location.href = targetHref;
+            }
+        });
+        return false;
+    };
+
+    document.getElementById('emsConfirmCancelBtn')?.addEventListener('click', closeConfirmModal);
+    document.getElementById('emsConfirmCloseBtn')?.addEventListener('click', closeConfirmModal);
+    document.getElementById('emsConfirmOkBtn')?.addEventListener('click', function() {
+        const cb = activeConfirmCb;
+        closeConfirmModal();
+        if (cb) cb();
+    });
+    document.getElementById('emsConfirmModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeConfirmModal();
+    });
+
+    document.getElementById('emsAlertOkBtn')?.addEventListener('click', closeAlertModal);
+    document.getElementById('emsAlertCloseBtn')?.addEventListener('click', closeAlertModal);
+    document.getElementById('emsAlertModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeAlertModal();
+    });
+
+    // Mode embedded tablet (FiveM NUI iframe):
+    // - Ubah link target="_blank" menjadi navigasi di frame yang sama agar tidak diblokir
+    // - Gunakan modal alert in-page agar alert() tidak hilang diam-diam di CEF
+    const inIframe = (function() {
+        try { return window.self !== window.top; } catch (e) { return true; }
+    })();
+
+    if (inIframe) {
+        window.alert = function(msg) {
+            window.emsAlertDialog(msg, 'Pemberitahuan');
+        };
+
+        document.addEventListener('click', function(e) {
+            const link = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
+            if (!link) return;
+            const href = link.getAttribute('href') || '';
+            if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+            e.preventDefault();
+            if (window.emsAbortAllPolling) window.emsAbortAllPolling();
+            window.location.href = link.href;
+        });
+    }
+})();
+</script>
+
 </body>
 
 </html>

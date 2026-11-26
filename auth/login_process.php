@@ -61,7 +61,13 @@ if ((int)$user['is_active'] === 0) {
 // =====================================================
 // CEK STATUS CUTI (INFO ONLY - TIDAK BLOKIR LOGIN)
 // =====================================================
-if (is_user_on_cuti($pdo, $user['id'])) {
+if (
+    get_cuti_period_status(
+        $user['cuti_start_date'] ?? null,
+        $user['cuti_end_date'] ?? null,
+        $user['cuti_status'] ?? null
+    ) === 'active'
+) {
     // Set info session untuk ditampilkan di dashboard
     $_SESSION['cuti_info'] = [
         'on_cuti' => true,
@@ -80,7 +86,7 @@ try {
     if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
         [$cookieUserId, $cookieToken] = explode(':', $_COOKIE['remember_login'], 2);
         if ((int)$cookieUserId === (int)$user['id'] && $cookieToken !== '') {
-            $oldStmt = $pdo->prepare("SELECT id, token_hash FROM remember_tokens WHERE user_id = ?");
+            $oldStmt = $pdo->prepare("SELECT id, token_hash FROM remember_tokens WHERE user_id = ? ORDER BY id DESC LIMIT 20");
             $oldStmt->execute([$user['id']]);
             foreach ($oldStmt->fetchAll(PDO::FETCH_ASSOC) as $oldRow) {
                 if (password_verify($cookieToken, $oldRow['token_hash'])) {
@@ -112,7 +118,7 @@ $_SESSION['user_rh'] = [
 // SIMPAN REMEMBER TOKEN BARU (1 TAHUN) UNTUK PERANGKAT INI
 // =====================================================
 $token = bin2hex(random_bytes(32));
-$hash  = password_hash($token, PASSWORD_DEFAULT);
+$hash  = password_hash($token, PASSWORD_BCRYPT, ['cost' => 8]);
 $exp   = date('Y-m-d H:i:s', strtotime('+365 days'));
 
 $stmt = $pdo->prepare("

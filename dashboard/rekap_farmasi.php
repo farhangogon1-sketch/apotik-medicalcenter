@@ -76,10 +76,18 @@ function farmasiSalesHasColumn(PDO $pdo, string $column): bool
         return $cache[$column];
     }
 
+    if (isset($_SESSION['_ems_schema']['sales_col_' . $column])) {
+        $cache[$column] = (bool)$_SESSION['_ems_schema']['sales_col_' . $column];
+        return $cache[$column];
+    }
+
     try {
         $stmt = $pdo->prepare("SHOW COLUMNS FROM sales LIKE ?");
         $stmt->execute([$column]);
         $cache[$column] = (bool)$stmt->fetch(PDO::FETCH_ASSOC);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_ems_schema']['sales_col_' . $column] = $cache[$column];
+        }
     } catch (Throwable $e) {
         $cache[$column] = false;
     }
@@ -95,10 +103,18 @@ function farmasiTableExists(PDO $pdo, string $table): bool
         return $cache[$table];
     }
 
+    if (isset($_SESSION['_ems_schema']['table_' . $table])) {
+        $cache[$table] = (bool)$_SESSION['_ems_schema']['table_' . $table];
+        return $cache[$table];
+    }
+
     try {
         $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
         $stmt->execute([$table]);
         $cache[$table] = (bool)$stmt->fetchColumn();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_ems_schema']['table_' . $table] = $cache[$table];
+        }
     } catch (Throwable $e) {
         $cache[$table] = false;
     }
@@ -324,9 +340,10 @@ function farmasiFindEquivalentConsumerNames(string $canonicalName, array $existi
     return array_values(array_unique($matches));
 }
 
-function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSalesIdentityCol, bool $hasIdentityMaster): array
+function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSalesIdentityCol, bool $hasIdentityMaster, int $limit = 0): array
 {
     $map = [];
+    $limitClause = $limit > 0 ? (' LIMIT ' . (int)$limit) : '';
 
     // 1) Prioritas utama: warga/pasien yang sudah pernah beli di sales
     try {
@@ -340,7 +357,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 LEFT JOIN identity_master im ON im.id = s.identity_id
                 WHERE (s.citizen_id IS NOT NULL AND TRIM(s.citizen_id) <> '')
                    OR (im.citizen_id IS NOT NULL AND TRIM(im.citizen_id) <> '')
-                ORDER BY s.id DESC
+                ORDER BY s.id DESC{$limitClause}
             ";
         } elseif ($hasSalesCitizenCol) {
             $sql = "
@@ -348,7 +365,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 FROM sales
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
-                ORDER BY id DESC
+                ORDER BY id DESC{$limitClause}
             ";
         } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
@@ -357,7 +374,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 INNER JOIN identity_master im ON im.id = s.identity_id
                 WHERE im.citizen_id IS NOT NULL
                   AND TRIM(im.citizen_id) <> ''
-                ORDER BY s.id DESC
+                ORDER BY s.id DESC{$limitClause}
             ";
         } else {
             $sql = '';
@@ -390,7 +407,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 FROM identity_master
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
-                ORDER BY id DESC
+                ORDER BY id DESC{$limitClause}
             ")->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($rows as $r) {
@@ -406,56 +423,65 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
         }
     }
 
-    // 3) Riwayat versi identitas warga (identity_versions)
-    if (farmasiTableExists($pdo, 'identity_versions')) {
-        try {
-            $rows = $pdo->query("
-                SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
-                FROM identity_versions
-                WHERE citizen_id IS NOT NULL
-                  AND TRIM(citizen_id) <> ''
-                ORDER BY id DESC
-            ")->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($rows as $r) {
-                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
-                $cname = trim((string)($r['full_name'] ?? ''));
-                if ($cid === '') continue;
-                if (!isset($map[$cid]) || $map[$cid] === '') {
-                    $map[$cid] = $cname;
-                }
-            }
-        } catch (Throwable $e) {
-            // Abaikan jika query identity_versions gagal
-        }
-    }
-
-    // 4) Rekam medis pasien (medical_records)
-    if (farmasiTableExists($pdo, 'medical_records')) {
-        try {
-            $stmtMrCol = $pdo->query("SHOW COLUMNS FROM medical_records LIKE 'patient_citizen_id'");
-            if ($stmtMrCol && $stmtMrCol->fetch(PDO::FETCH_ASSOC)) {
+    if ($limit === 0) {
+        // 3) Riwayat versi identitas warga (identity_versions)
+        if (farmasiTableExists($pdo, 'identity_versions')) {
+            try {
                 $rows = $pdo->query("
-                    SELECT patient_citizen_id AS citizen_id, patient_name AS full_name
-                    FROM medical_records
-                    WHERE patient_citizen_id IS NOT NULL
-                      AND TRIM(patient_citizen_id) <> ''
-                      AND patient_name IS NOT NULL
-                      AND TRIM(patient_name) <> ''
+                    SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                    FROM identity_versions
+                    WHERE citizen_id IS NOT NULL
+                      AND TRIM(citizen_id) <> ''
                     ORDER BY id DESC
                 ")->fetchAll(PDO::FETCH_ASSOC);
 
                 foreach ($rows as $r) {
                     $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
                     $cname = trim((string)($r['full_name'] ?? ''));
-                    if ($cid === '' || $cname === '') continue;
+                    if ($cid === '') continue;
                     if (!isset($map[$cid]) || $map[$cid] === '') {
                         $map[$cid] = $cname;
                     }
                 }
+            } catch (Throwable $e) {
+                // Abaikan jika query identity_versions gagal
             }
-        } catch (Throwable $e) {
-            // Abaikan
+        }
+
+        // 4) Rekam medis pasien (medical_records)
+        if (farmasiTableExists($pdo, 'medical_records')) {
+            try {
+                $hasMrCid = $_SESSION['_ems_schema']['mr_patient_citizen_id'] ?? null;
+                if ($hasMrCid === null) {
+                    $stmtMrCol = $pdo->query("SHOW COLUMNS FROM medical_records LIKE 'patient_citizen_id'");
+                    $hasMrCid = (bool)($stmtMrCol && $stmtMrCol->fetch(PDO::FETCH_ASSOC));
+                    if (session_status() === PHP_SESSION_ACTIVE) {
+                        $_SESSION['_ems_schema']['mr_patient_citizen_id'] = $hasMrCid;
+                    }
+                }
+                if ($hasMrCid) {
+                    $rows = $pdo->query("
+                        SELECT patient_citizen_id AS citizen_id, patient_name AS full_name
+                        FROM medical_records
+                        WHERE patient_citizen_id IS NOT NULL
+                          AND TRIM(patient_citizen_id) <> ''
+                          AND patient_name IS NOT NULL
+                          AND TRIM(patient_name) <> ''
+                        ORDER BY id DESC
+                    ")->fetchAll(PDO::FETCH_ASSOC);
+
+                    foreach ($rows as $r) {
+                        $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                        $cname = trim((string)($r['full_name'] ?? ''));
+                        if ($cid === '' || $cname === '') continue;
+                        if (!isset($map[$cid]) || $map[$cid] === '') {
+                            $map[$cid] = $cname;
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                // Abaikan
+            }
         }
     }
 
@@ -728,7 +754,19 @@ $hasSalesCitizenCol = ensureSalesCitizenIdColumn($pdo) || farmasiSalesHasColumn(
 $hasSalesIdentityCol = farmasiSalesHasColumn($pdo, 'identity_id');
 $hasIdentityMaster = farmasiTableExists($pdo, 'identity_master');
 
+if (isset($_GET['ajax_citizen_map']) && $_GET['ajax_citizen_map'] === '1') {
+    ems_release_session_lock();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $fullMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster, 0);
+    echo json_encode([
+        'map' => $fullMap,
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
 if (isset($_GET['ajax_citizen_lookup']) && $_GET['ajax_citizen_lookup'] === '1') {
+    ems_release_session_lock();
     header('Content-Type: application/json; charset=utf-8');
     $lookupCid = farmasiNormalizeCitizenId((string)($_GET['citizen_id'] ?? ''));
     $foundName = $lookupCid !== ''
@@ -742,7 +780,8 @@ if (isset($_GET['ajax_citizen_lookup']) && $_GET['ajax_citizen_lookup'] === '1')
     exit;
 }
 
-$citizenConsumerMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster);
+// Muat 150 pasien terbaru secara cepat saat render awal; histori lengkap di-hydrate asinkron via ?ajax_citizen_map=1
+$citizenConsumerMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster, 150);
 
 // ===============================
 // TOTAL TRANSAKSI MINGGU BERJALAN (SENIN–MINGGU)
@@ -1376,6 +1415,14 @@ if ($redirectAfterPost) {
     header('Location: ' . $redirectUrl);
     exit;
 }
+
+// Siapkan token form & CSRF sebelum melepas kunci session agar query berat & render tidak menahan navigasi tab/tablet
+if (empty($_SESSION['tx_token'])) {
+    $_SESSION['tx_token'] = bin2hex(random_bytes(32));
+}
+generateCsrfToken();
+$activeUserIdForPage = (int)($_SESSION['user_rh']['id'] ?? 0);
+ems_release_session_lock();
 
 
 // -------------------------------------------
@@ -2373,7 +2420,7 @@ include __DIR__ . '/../partials/sidebar.php';
                 <?php if (!$filteredSales): ?>
                     <p class="empty-copy">Belum ada transaksi pada rentang ini.</p>
                 <?php else: ?>
-                    <form method="post" id="bulkDeleteForm" onsubmit="return confirmBulkDelete();">
+                    <form method="post" id="bulkDeleteForm">
                         <input type="hidden" name="action" value="delete_selected">
                         <div class="table-wrapper-sm">
                             <table id="salesTable" class="table-custom">
@@ -2631,7 +2678,17 @@ include __DIR__ . '/../partials/sidebar.php';
             return String(str || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         }
 
-        const CITIZEN_CONSUMER_MAP = <?= json_encode($citizenConsumerMap, JSON_UNESCAPED_UNICODE); ?>;
+        const CITIZEN_CONSUMER_MAP = <?= json_encode($citizenConsumerMap, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?> || {};
+        (function restoreCachedPatientMap() {
+            try {
+                const cachedRaw = sessionStorage.getItem('ems_patient_citizen_map_v1');
+                if (!cachedRaw) return;
+                const parsed = JSON.parse(cachedRaw);
+                if (parsed && parsed.map && typeof parsed.map === 'object') {
+                    Object.assign(CITIZEN_CONSUMER_MAP, parsed.map);
+                }
+            } catch (e) {}
+        })();
         // Flag dari PHP: apakah form perlu dikosongkan setelah transaksi sukses?
         const SHOULD_CLEAR_FORM = <?= $shouldClearForm ? 'true' : 'false'; ?>;
         const PROFILE_INCOMPLETE = <?= $profileIncompleteForFarmasi ? 'true' : 'false'; ?>;
@@ -3191,6 +3248,29 @@ include __DIR__ . '/../partials/sidebar.php';
 
             let msg = "";
 
+            const submitConfirmedSale = function() {
+                if (IS_OVER_LIMIT && forceOverInput) {
+                    forceOverInput.value = '1';
+                }
+                if (cid && cname) {
+                    CITIZEN_CONSUMER_MAP[cid] = cname;
+                    try {
+                        const rawCache = sessionStorage.getItem('ems_patient_citizen_map_v1');
+                        const parsed = rawCache ? JSON.parse(rawCache) : { ts: Date.now(), map: {} };
+                        if (!parsed.map || typeof parsed.map !== 'object') parsed.map = {};
+                        parsed.map[cid] = cname;
+                        sessionStorage.setItem('ems_patient_citizen_map_v1', JSON.stringify(parsed));
+                    } catch (e) {}
+                }
+                if (btnSubmit) {
+                    btnSubmit.disabled = true;
+                }
+                if (form) {
+                    window.__lastSubmitAt = Date.now();
+                    form.submit();
+                }
+            };
+
             if (IS_OVER_LIMIT) {
                 // Kasus: kalau disimpan, dia akan MELEBIHI batas harian
                 msg += "Orang ini telah mencapai atau akan melewati batas maksimal pembelian harian.\n\n";
@@ -3205,18 +3285,23 @@ include __DIR__ . '/../partials/sidebar.php';
                 msg +=
                     "Yakin ingin TETAP memasukkan transaksi ini ke database " +
                     "walaupun batas maksimal satu hari sudah tercapai?\n\n" +
-                    "Total saat ini: " + totalText + "\n\n" +
-                    "Pilih OK (Yes) untuk menyimpan ke database, atau Cancel untuk membatalkan.";
+                    "Total saat ini: " + totalText;
 
-                const ok = confirm(msg);
-                if (!ok) {
+                if (window.emsConfirmDialog) {
+                    window.emsConfirmDialog({
+                        title: 'Konfirmasi Batas Harian',
+                        message: msg,
+                        confirmText: 'Ya, Simpan',
+                        danger: true,
+                        onConfirm: submitConfirmedSale
+                    });
                     return;
                 }
 
-                // User setuju override → beritahu server
-                if (forceOverInput) {
-                    forceOverInput.value = '1';
+                if (!confirm(msg)) {
+                    return;
                 }
+                submitConfirmedSale();
             } else {
                 // Tidak melewati batas, tapi mungkin sudah pernah beli
                 msg += "Yakin ingin menyimpan transaksi ke database?\n\n";
@@ -3233,40 +3318,63 @@ include __DIR__ . '/../partials/sidebar.php';
                         "- Painkiller: " + baseTotals.painkiller + "/" + MAX_PAINKILLER + "\n\n";
                 }
 
-                msg +=
-                    "Total saat ini: " + totalText + "\n\n" +
-                    "Pilih OK (Yes) untuk menyimpan, atau Cancel untuk kembali mengecek.";
+                msg += "Total saat ini: " + totalText;
 
-                const ok = confirm(msg);
-                if (!ok) {
+                if (window.emsConfirmDialog) {
+                    window.emsConfirmDialog({
+                        title: 'Konfirmasi Transaksi',
+                        message: msg,
+                        confirmText: 'Simpan Transaksi',
+                        danger: false,
+                        onConfirm: submitConfirmedSale
+                    });
                     return;
                 }
-            }
 
-            // Lindungi dari double submit / klik cepat
-            if (btnSubmit) {
-                btnSubmit.disabled = true;
-            }
-
-            if (form) {
-                window.__lastSubmitAt = Date.now();
-                form.submit();
+                if (!confirm(msg)) {
+                    return;
+                }
+                submitConfirmedSale();
             }
         }
 
         applyProfileRequirementLock();
 
-        function confirmBulkDelete() {
-            const checked = document.querySelectorAll('.row-check:checked').length;
-            if (!checked) {
-                alert('Tidak ada transaksi yang dipilih untuk dihapus.');
-                return false;
-            }
-            return confirm(
-                'Yakin ingin menghapus ' + checked + ' transaksi terpilih?\n' +
-                'Hanya transaksi milik Anda yang akan dihapus di server.'
-            );
-        }
+        (function initBulkDeleteForm() {
+            const bulkForm = document.getElementById('bulkDeleteForm');
+            if (!bulkForm) return;
+            let bulkConfirmed = false;
+            bulkForm.addEventListener('submit', function(e) {
+                if (bulkConfirmed) {
+                    bulkConfirmed = false;
+                    return;
+                }
+                e.preventDefault();
+                const checked = document.querySelectorAll('.row-check:checked').length;
+                if (!checked) {
+                    alert('Tidak ada transaksi yang dipilih untuk dihapus.');
+                    return;
+                }
+                const message = 'Yakin ingin menghapus ' + checked + ' transaksi terpilih?\nHanya transaksi milik Anda yang akan dihapus di server.';
+                if (window.emsConfirmDialog) {
+                    window.emsConfirmDialog({
+                        title: 'Hapus Transaksi Terpilih',
+                        message: message,
+                        confirmText: 'Ya, Hapus',
+                        danger: true,
+                        onConfirm: function() {
+                            bulkConfirmed = true;
+                            bulkForm.submit();
+                        }
+                    });
+                    return;
+                }
+                if (confirm(message)) {
+                    bulkConfirmed = true;
+                    bulkForm.submit();
+                }
+            });
+        })();
 
         // Fallback: tetap hitung TOTAL footer meski DataTables gagal ter-load
         function updateSalesTableFooterTotalsFallback() {
@@ -3529,6 +3637,55 @@ include __DIR__ . '/../partials/sidebar.php';
                 }
             }
 
+            // Muat cache seluruh pasien lama secara asinkron agar login & load halaman tetap cepat
+            (function hydrateFullPatientCitizenCache() {
+                let cacheFresh = false;
+                try {
+                    const raw = sessionStorage.getItem('ems_patient_citizen_map_v1');
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && parsed.ts && (Date.now() - parsed.ts) < 180000) {
+                            cacheFresh = true;
+                        }
+                    }
+                } catch (e) {}
+
+                if (cacheFresh) {
+                    if (citizenInput) refreshCitizenDatalist(citizenInput.value || '');
+                    return;
+                }
+
+                setTimeout(function() {
+                    if (window.__emsIsUnloading) return;
+                    fetch('?ajax_citizen_map=1', {
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    })
+                    .then(function(res) {
+                        return res.ok ? res.json() : null;
+                    })
+                    .then(function(payload) {
+                        if (!payload || !payload.map || typeof payload.map !== 'object') return;
+                        Object.assign(CITIZEN_CONSUMER_MAP, payload.map);
+                        try {
+                            sessionStorage.setItem('ems_patient_citizen_map_v1', JSON.stringify({
+                                ts: Date.now(),
+                                map: CITIZEN_CONSUMER_MAP
+                            }));
+                        } catch (e) {}
+                        if (citizenInput) {
+                            refreshCitizenDatalist(citizenInput.value || '');
+                            if (citizenInput.value) {
+                                autoFillConsumerByCitizenId(citizenInput.value, {
+                                    forceReplace: !consumerInput || !consumerInput.value.trim()
+                                });
+                            }
+                        }
+                    })
+                    .catch(function() {});
+                }, 400);
+            })();
+
             if (consumerInput) {
                 ['input', 'change', 'blur'].forEach(function(evt) {
                     consumerInput.addEventListener(evt, function() {
@@ -3684,10 +3841,14 @@ include __DIR__ . '/../partials/sidebar.php';
             }
 
             async function safeFetchJSON(url, fetchOptions, runtimeOptions) {
+                if (window.__emsIsUnloading) {
+                    return { ok: false, url: url, status: 0, reason: 'unloading' };
+                }
                 const options = fetchOptions || {};
                 const settings = runtimeOptions || {};
                 const timeoutMs = settings.timeoutMs || 8000;
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                if (controller && window.__emsActiveControllers) window.__emsActiveControllers.add(controller);
                 const requestOptions = Object.assign({
                     cache: 'no-store',
                     credentials: 'same-origin'
@@ -3764,6 +3925,9 @@ include __DIR__ . '/../partials/sidebar.php';
                 } finally {
                     if (timeoutId) {
                         clearTimeout(timeoutId);
+                    }
+                    if (controller && window.__emsActiveControllers) {
+                        window.__emsActiveControllers.delete(controller);
                     }
                 }
             }
@@ -3866,7 +4030,7 @@ include __DIR__ . '/../partials/sidebar.php';
                 return {
                     start: function() {
                         document.addEventListener('visibilitychange', handleVisibilityChange);
-                        schedule(0);
+                        schedule(700);
                     },
                     stop: function() {
                         stopped = true;

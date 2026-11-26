@@ -73,9 +73,43 @@ if (!function_exists('ems_partition_session_cookies')) {
     }
 }
 
-if (!function_exists('ems_start_session')) {
-    function ems_start_session(): void
+if (!function_exists('ems_apply_tablet_headers')) {
+    function ems_apply_tablet_headers(): void
     {
+        if (headers_sent()) {
+            return;
+        }
+
+        // Izinkan halaman diakses penuh via GET/POST di dalam iframe tablet FiveM
+        header_remove('X-Frame-Options');
+        header('Content-Security-Policy: frame-ancestors *');
+        header('Permissions-Policy: accelerometer=*, autoplay=*, camera=*, clipboard-read=*, clipboard-write=*, display-capture=*, fullscreen=*, geolocation=*, gyroscope=*, magnetometer=*, microphone=*, midi=*, payment=*, picture-in-picture=*, usb=*');
+
+        $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+        if ($origin !== '') {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+            header('Access-Control-Allow-Credentials: true');
+            header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+            header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+        }
+    }
+}
+
+if (!function_exists('ems_start_session')) {
+    function ems_start_session(bool $forceReopen = false): void
+    {
+        ems_apply_tablet_headers();
+
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
+            http_response_code(204);
+            exit;
+        }
+
+        if (!$forceReopen && !empty($GLOBALS['_ems_session_closed'])) {
+            return;
+        }
+
         if (session_status() === PHP_SESSION_NONE) {
             $isHttps = ems_is_https();
             if (!headers_sent()) {
@@ -89,6 +123,7 @@ if (!function_exists('ems_start_session')) {
                 ]);
             }
             session_start();
+            $GLOBALS['_ems_session_closed'] = false;
         }
 
         ems_partition_session_cookies();
@@ -143,15 +178,43 @@ if (!function_exists('ems_clear_remember_cookie')) {
         }
 
         $past = time() - 3600;
+        $expStr = gmdate('D, d M Y H:i:s T', $past);
         if (ems_is_https()) {
-            header(
-                'Set-Cookie: remember_login=; Expires=' . gmdate('D, d M Y H:i:s T', $past) . '; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned',
-                false
-            );
+            // Hapus dari partitioned jar maupun unpartitioned jar agar tidak tersisa cookie lama
+            header('Set-Cookie: remember_login=; Expires=' . $expStr . '; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned', false);
+            header('Set-Cookie: remember_login=; Expires=' . $expStr . '; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None', false);
+            header('Set-Cookie: remember_login=; Expires=' . $expStr . '; Max-Age=0; Path=/; HttpOnly', false);
             return;
         }
 
         setcookie('remember_login', '', [
+            'expires'  => $past,
+            'path'     => '/',
+            'domain'   => '',
+            'secure'   => false,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+}
+
+if (!function_exists('ems_clear_session_cookie')) {
+    function ems_clear_session_cookie(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+
+        $name = session_name();
+        $past = time() - 3600;
+        $expStr = gmdate('D, d M Y H:i:s T', $past);
+        if (ems_is_https()) {
+            header('Set-Cookie: ' . $name . '=; Expires=' . $expStr . '; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned', false);
+            header('Set-Cookie: ' . $name . '=; Expires=' . $expStr . '; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None', false);
+            return;
+        }
+
+        setcookie($name, '', [
             'expires'  => $past,
             'path'     => '/',
             'domain'   => '',
@@ -167,6 +230,7 @@ if (!function_exists('ems_release_session_lock')) {
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
+            $GLOBALS['_ems_session_closed'] = true;
         }
     }
 }

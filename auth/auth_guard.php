@@ -13,9 +13,15 @@ function authGuardUserRhHasColumn(PDO $pdo, string $column): bool
         return $cache[$column];
     }
 
+    if (isset($_SESSION['_ems_schema']['user_rh_' . $column])) {
+        $cache[$column] = (bool)$_SESSION['_ems_schema']['user_rh_' . $column];
+        return $cache[$column];
+    }
+
     $stmt = $pdo->prepare("SHOW COLUMNS FROM user_rh LIKE ?");
     $stmt->execute([$column]);
     $cache[$column] = (bool)$stmt->fetch(PDO::FETCH_ASSOC);
+    $_SESSION['_ems_schema']['user_rh_' . $column] = $cache[$column];
 
     return $cache[$column];
 }

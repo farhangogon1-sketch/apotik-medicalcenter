@@ -95,13 +95,7 @@ $groupedNav['Pengaturan'] = [
         <?php endforeach; ?>
 
         <a href="/auth/logout.php"
-            onclick="
-                if (confirm('Yakin ingin keluar?')) {
-                    sessionStorage.removeItem('farmasi_activity_closed');
-                    return true;
-                }
-                return false;
-            "
+            onclick="return window.emsHandleLogoutClick ? window.emsHandleLogoutClick(event, this.href) : true;"
             class="logout">
             <span class="icon"><?= ems_icon('arrow-right-on-rectangle', 'h-5 w-5') ?></span>
             <span class="text">Keluar</span>
