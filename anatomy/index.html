@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <script type="module" crossorigin src="./assets/main-B2wrsAwI.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/organDetails-YF2wEJbQ.js">
-  <link rel="stylesheet" crossorigin href="./assets/organDetails-Cn2HOfjH.css">
+  <script type="module" crossorigin src="./assets/main-DlgOJM74.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/organDetails-D7gj8Efl.js">
+  <link rel="stylesheet" crossorigin href="./assets/organDetails-mmxycNnj.css">
 </head>
 <body>
   <div id="app-root" class="app-layout">
@@ -87,7 +87,7 @@
     </header>
 
     <!-- Main Workspace -->
-    <div class="app-body">
+    <div class="app-body mobile-tab-layers" id="app-body">
       
       <!-- Left Sidebar: Layer Systems & CT Slicing -->
       <aside class="sidebar-left" id="sidebar-left">
@@ -231,6 +231,19 @@
           </div>
         </div>
       </main>
+
+      <!-- Mobile Workspace Switcher Bar (visible on <= 1024px) -->
+      <div class="mobile-panel-bar" id="mobile-panel-bar">
+        <button type="button" class="mobile-tab-btn active" data-mobile-tab="layers">
+          Lapisan &amp; CT
+        </button>
+        <button type="button" class="mobile-tab-btn" data-mobile-tab="info">
+          Cari &amp; Info Organ
+        </button>
+        <button type="button" class="mobile-expand-btn" id="btn-mobile-expand-3d" title="Perbesar Tampilan 3D">
+          Perbesar 3D
+        </button>
+      </div>
 
       <!-- Right Sidebar: Medical Inspector & Search Engine -->
       <aside class="sidebar-right" id="sidebar-right">
