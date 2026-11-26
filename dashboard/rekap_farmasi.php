@@ -328,29 +328,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
 {
     $map = [];
 
-    if ($hasIdentityMaster) {
-        try {
-            $rows = $pdo->query("
-                SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
-                FROM identity_master
-                WHERE citizen_id IS NOT NULL
-                  AND TRIM(citizen_id) <> ''
-                ORDER BY id DESC
-                LIMIT 300
-            ")->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($rows as $r) {
-                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
-                if ($cid === '') continue;
-                if (!isset($map[$cid])) {
-                    $map[$cid] = trim((string)($r['full_name'] ?? ''));
-                }
-            }
-        } catch (Throwable $e) {
-            // Abaikan jika query identity_master gagal
-        }
-    }
-
+    // 1) Prioritas utama: warga/pasien yang sudah pernah beli di sales
     try {
         if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
@@ -363,7 +341,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE (s.citizen_id IS NOT NULL AND TRIM(s.citizen_id) <> '')
                    OR (im.citizen_id IS NOT NULL AND TRIM(im.citizen_id) <> '')
                 ORDER BY s.id DESC
-                LIMIT 300
             ";
         } elseif ($hasSalesCitizenCol) {
             $sql = "
@@ -372,7 +349,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
                 ORDER BY id DESC
-                LIMIT 300
             ";
         } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
@@ -382,7 +358,6 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE im.citizen_id IS NOT NULL
                   AND TRIM(im.citizen_id) <> ''
                 ORDER BY s.id DESC
-                LIMIT 300
             ";
         } else {
             $sql = '';
@@ -407,30 +382,83 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
         // Abaikan
     }
 
-    try {
-        $rows = $pdo->query("
-            SELECT citizen_id, full_name
-            FROM user_rh
-            WHERE citizen_id IS NOT NULL
-              AND TRIM(citizen_id) <> ''
-              AND full_name IS NOT NULL
-              AND TRIM(full_name) <> ''
-            ORDER BY id DESC
-            LIMIT 300
-        ")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $r) {
-            $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
-            $cname = trim((string)($r['full_name'] ?? ''));
-            if ($cid === '' || $cname === '') continue;
-            if (!isset($map[$cid]) || $map[$cid] === '') {
-                $map[$cid] = $cname;
+    // 2) Master identitas warga (identity_master)
+    if ($hasIdentityMaster) {
+        try {
+            $rows = $pdo->query("
+                SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_master
+                WHERE citizen_id IS NOT NULL
+                  AND TRIM(citizen_id) <> ''
+                ORDER BY id DESC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($rows as $r) {
+                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                $cname = trim((string)($r['full_name'] ?? ''));
+                if ($cid === '') continue;
+                if (!isset($map[$cid]) || $map[$cid] === '') {
+                    $map[$cid] = $cname;
+                }
             }
+        } catch (Throwable $e) {
+            // Abaikan jika query identity_master gagal
         }
-    } catch (Throwable $e) {
-        // Abaikan jika tabel user_rh belum tersedia
     }
 
-    ksort($map, SORT_NATURAL | SORT_FLAG_CASE);
+    // 3) Riwayat versi identitas warga (identity_versions)
+    if (farmasiTableExists($pdo, 'identity_versions')) {
+        try {
+            $rows = $pdo->query("
+                SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_versions
+                WHERE citizen_id IS NOT NULL
+                  AND TRIM(citizen_id) <> ''
+                ORDER BY id DESC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($rows as $r) {
+                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                $cname = trim((string)($r['full_name'] ?? ''));
+                if ($cid === '') continue;
+                if (!isset($map[$cid]) || $map[$cid] === '') {
+                    $map[$cid] = $cname;
+                }
+            }
+        } catch (Throwable $e) {
+            // Abaikan jika query identity_versions gagal
+        }
+    }
+
+    // 4) Rekam medis pasien (medical_records)
+    if (farmasiTableExists($pdo, 'medical_records')) {
+        try {
+            $stmtMrCol = $pdo->query("SHOW COLUMNS FROM medical_records LIKE 'patient_citizen_id'");
+            if ($stmtMrCol && $stmtMrCol->fetch(PDO::FETCH_ASSOC)) {
+                $rows = $pdo->query("
+                    SELECT patient_citizen_id AS citizen_id, patient_name AS full_name
+                    FROM medical_records
+                    WHERE patient_citizen_id IS NOT NULL
+                      AND TRIM(patient_citizen_id) <> ''
+                      AND patient_name IS NOT NULL
+                      AND TRIM(patient_name) <> ''
+                    ORDER BY id DESC
+                ")->fetchAll(PDO::FETCH_ASSOC);
+
+                foreach ($rows as $r) {
+                    $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                    $cname = trim((string)($r['full_name'] ?? ''));
+                    if ($cid === '' || $cname === '') continue;
+                    if (!isset($map[$cid]) || $map[$cid] === '') {
+                        $map[$cid] = $cname;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+
     return $map;
 }
 
@@ -439,25 +467,6 @@ function farmasiLookupConsumerByCitizenId(PDO $pdo, string $citizenId, bool $has
     $cid = farmasiNormalizeCitizenId($citizenId);
     if ($cid === '') {
         return '';
-    }
-
-    if ($hasIdentityMaster) {
-        try {
-            $stmt = $pdo->prepare("
-                SELECT TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
-                FROM identity_master
-                WHERE UPPER(TRIM(citizen_id)) = ?
-                ORDER BY id DESC
-                LIMIT 1
-            ");
-            $stmt->execute([$cid]);
-            $name = trim((string)($stmt->fetchColumn() ?: ''));
-            if ($name !== '') {
-                return $name;
-            }
-        } catch (Throwable $e) {
-            // Abaikan
-        }
     }
 
     if ($hasSalesCitizenCol) {
@@ -503,23 +512,66 @@ function farmasiLookupConsumerByCitizenId(PDO $pdo, string $citizenId, bool $has
         }
     }
 
-    try {
-        $stmt = $pdo->prepare("
-            SELECT full_name
-            FROM user_rh
-            WHERE UPPER(TRIM(citizen_id)) = ?
-              AND full_name IS NOT NULL
-              AND TRIM(full_name) <> ''
-            ORDER BY id DESC
-            LIMIT 1
-        ");
-        $stmt->execute([$cid]);
-        $name = trim((string)($stmt->fetchColumn() ?: ''));
-        if ($name !== '') {
-            return $name;
+    if ($hasIdentityMaster) {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_master
+                WHERE UPPER(TRIM(citizen_id)) = ?
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$cid]);
+            $name = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($name !== '') {
+                return $name;
+            }
+        } catch (Throwable $e) {
+            // Abaikan
         }
-    } catch (Throwable $e) {
-        // Abaikan
+    }
+
+    if (farmasiTableExists($pdo, 'identity_versions')) {
+        try {
+            $stmt = $pdo->prepare("
+                SELECT TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_versions
+                WHERE UPPER(TRIM(citizen_id)) = ?
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$cid]);
+            $name = trim((string)($stmt->fetchColumn() ?: ''));
+            if ($name !== '') {
+                return $name;
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+
+    if (farmasiTableExists($pdo, 'medical_records')) {
+        try {
+            $stmtMrCol = $pdo->query("SHOW COLUMNS FROM medical_records LIKE 'patient_citizen_id'");
+            if ($stmtMrCol && $stmtMrCol->fetch(PDO::FETCH_ASSOC)) {
+                $stmt = $pdo->prepare("
+                    SELECT patient_name
+                    FROM medical_records
+                    WHERE UPPER(TRIM(patient_citizen_id)) = ?
+                      AND patient_name IS NOT NULL
+                      AND TRIM(patient_name) <> ''
+                    ORDER BY id DESC
+                    LIMIT 1
+                ");
+                $stmt->execute([$cid]);
+                $name = trim((string)($stmt->fetchColumn() ?: ''));
+                if ($name !== '') {
+                    return $name;
+                }
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
     }
 
     return '';
@@ -1900,7 +1952,7 @@ include __DIR__ . '/../partials/sidebar.php';
                                 spellcheck="false"
                                 required>
                             <datalist id="citizen-list">
-                                <?php foreach ($citizenConsumerMap as $cidOpt => $cnameOpt): ?>
+                                <?php foreach (array_slice($citizenConsumerMap, 0, 250, true) as $cidOpt => $cnameOpt): ?>
                                     <option value="<?= htmlspecialchars($cidOpt) ?>"><?= htmlspecialchars($cnameOpt !== '' ? ($cidOpt . ' - ' . $cnameOpt) : $cidOpt) ?></option>
                                 <?php endforeach; ?>
                             </datalist>
@@ -3426,6 +3478,29 @@ include __DIR__ . '/../partials/sidebar.php';
                 }
             }
 
+            function refreshCitizenDatalist(rawQuery) {
+                const datalist = document.getElementById('citizen-list');
+                if (!datalist) return;
+
+                const query = normalizeCitizenId(rawQuery);
+                const keys = Object.keys(CITIZEN_CONSUMER_MAP);
+                const matched = [];
+
+                for (let i = 0; i < keys.length; i++) {
+                    const cid = keys[i];
+                    if (!query || cid.indexOf(query) !== -1) {
+                        matched.push(cid);
+                        if (matched.length >= 60) break;
+                    }
+                }
+
+                datalist.innerHTML = matched.map(function(cid) {
+                    const cname = CITIZEN_CONSUMER_MAP[cid] || '';
+                    const label = cname ? (cid + ' - ' + cname) : cid;
+                    return '<option value="' + escapeHtml(cid) + '">' + escapeHtml(label) + '</option>';
+                }).join('');
+            }
+
             // Listener Citizen ID → auto-fill nama jika ada + cek limit + save state
             const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
@@ -3435,6 +3510,9 @@ include __DIR__ . '/../partials/sidebar.php';
                         const normalized = normalizeCitizenId(this.value);
                         if (this.value !== normalized) {
                             this.value = normalized;
+                        }
+                        if (evt === 'input' || evt === 'keyup') {
+                            refreshCitizenDatalist(normalized);
                         }
                         autoFillConsumerByCitizenId(normalized, {
                             forceReplace: evt === 'change' || evt === 'paste'
