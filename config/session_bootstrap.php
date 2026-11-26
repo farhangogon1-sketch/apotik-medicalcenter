@@ -80,10 +80,10 @@ if (!function_exists('ems_apply_tablet_headers')) {
             return;
         }
 
-        // Izinkan halaman diakses penuh via GET/POST di dalam iframe tablet FiveM
+        // Hapus pembatas frame agar nui:// dan iframe tablet FiveM bebas memuat semua halaman
         header_remove('X-Frame-Options');
-        header('Content-Security-Policy: frame-ancestors *');
-        header('Permissions-Policy: accelerometer=*, autoplay=*, camera=*, clipboard-read=*, clipboard-write=*, display-capture=*, fullscreen=*, geolocation=*, gyroscope=*, magnetometer=*, microphone=*, midi=*, payment=*, picture-in-picture=*, usb=*');
+        header_remove('Content-Security-Policy');
+        header('Permissions-Policy: camera=*, microphone=*, clipboard-read=*, clipboard-write=*, fullscreen=*, autoplay=*');
 
         $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
         if ($origin !== '') {
