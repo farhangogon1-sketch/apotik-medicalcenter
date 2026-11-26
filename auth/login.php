@@ -129,6 +129,7 @@ if (empty($_GET['logged_out']) && empty($_GET['error']) && empty($_SESSION['erro
                  LOGIN FORM
                  ============================================ -->
                     <form id="loginForm" method="POST" action="/auth/login_process.php" class="space-y-4">
+                        <div id="loginAjaxAlert" class="hidden alert alert-error"></div>
                         <div>
                             <div class="text-xl font-bold text-white">Masuk Portal Staf</div>
                             <div class="text-sm text-sky-200">Gunakan nama lengkap dan PIN 4 digit.</div>
@@ -160,9 +161,9 @@ if (empty($_GET['logged_out']) && empty($_GET['error']) && empty($_SESSION['erro
                         </div>
 
                         <div class="form-submit-wrapper">
-                            <button type="submit" class="btn-primary w-full justify-center">
+                            <button type="submit" id="loginSubmitBtn" class="btn-primary w-full justify-center">
                                 <?= ems_icon('arrow-right-on-rectangle', 'h-4 w-4') ?>
-                                <span>Masuk</span>
+                                <span id="loginSubmitText">Masuk</span>
                             </button>
                         </div>
 
@@ -537,6 +538,70 @@ if (empty($_GET['logged_out']) && empty($_GET['error']) && empty($_SESSION['erro
             setupThumb('sertifikatOperasi', 'thumbOperasi', 'nameOperasi', 'hintOperasi');
             setupThumb('sertifikatAcademy', 'thumbAcademy', 'nameAcademy', 'hintAcademy');
         })();
+
+        // ============================================
+        // AJAX LOGIN (ANTI STUCK POST->302 DI TABLET FIVEM)
+        // ============================================
+        if (loginForm) {
+            let loginSubmitting = false;
+            loginForm.addEventListener('submit', async function(e) {
+                if (loginSubmitting) {
+                    e.preventDefault();
+                    return;
+                }
+                if (typeof fetch !== 'function' || typeof FormData !== 'function') {
+                    return;
+                }
+
+                e.preventDefault();
+                loginSubmitting = true;
+
+                const submitBtn = document.getElementById('loginSubmitBtn');
+                const submitText = document.getElementById('loginSubmitText');
+                const ajaxAlert = document.getElementById('loginAjaxAlert');
+
+                if (ajaxAlert) {
+                    ajaxAlert.classList.add('hidden');
+                    ajaxAlert.textContent = '';
+                }
+                if (submitBtn) submitBtn.disabled = true;
+                if (submitText) submitText.textContent = 'Memproses...';
+
+                try {
+                    const res = await fetch('/auth/login_process.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: new FormData(loginForm)
+                    });
+
+                    const data = await res.json();
+                    if (data && data.ok && data.redirect) {
+                        if (submitText) submitText.textContent = 'Mengalihkan...';
+                        window.location.replace(data.redirect);
+                        return;
+                    }
+
+                    if (ajaxAlert) {
+                        ajaxAlert.textContent = (data && data.error) ? data.error : 'Gagal login. Silakan coba lagi.';
+                        ajaxAlert.classList.remove('hidden');
+                    }
+                } catch (err) {
+                    // Fallback ke submit normal bila fetch gagal non-JSON
+                    loginSubmitting = false;
+                    loginForm.submit();
+                    return;
+                }
+
+                loginSubmitting = false;
+                if (submitBtn) submitBtn.disabled = false;
+                if (submitText) submitText.textContent = 'Masuk';
+            });
+        }
 
         // Prevent form resubmission
         if (window.history.replaceState) {

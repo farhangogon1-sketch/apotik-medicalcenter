@@ -6,8 +6,29 @@
 require_once __DIR__ . '/../config/session_bootstrap.php';
 ems_start_session();
 
+header('Cache-Control: no-store, no-cache, must-revalidate');
+
 require __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
+
+$wantsJson = (
+    strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest' ||
+    str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
+);
+
+$respondError = static function (string $message) use ($wantsJson): void {
+    if ($wantsJson) {
+        ems_release_session_lock();
+        ems_json_response([
+            'ok'    => false,
+            'error' => $message,
+        ], 200);
+    }
+    $_SESSION['error'] = $message;
+    ems_release_session_lock();
+    header("Location: login.php");
+    exit;
+};
 
 // =====================================================
 // AMBIL INPUT LOGIN (NAMA LENGKAP + PIN)
@@ -19,9 +40,7 @@ $pin       = trim($_POST['pin'] ?? '');
 
 // Validasi awal
 if ($full_name === '' || $pin === '') {
-    $_SESSION['error'] = 'Form login tidak valid';
-    header("Location: login.php");
-    exit;
+    $respondError('Form login tidak valid');
 }
 
 // =====================================================
@@ -32,18 +51,14 @@ $stmt->execute([$full_name]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$user || !password_verify($pin, $user['pin'])) {
-    $_SESSION['error'] = 'Nama atau PIN salah';
-    header("Location: login.php");
-    exit;
+    $respondError('Nama atau PIN salah');
 }
 
 // =====================================================
 // CEK VERIFIKASI AKUN
 // =====================================================
 if ((int)$user['is_verified'] === 0) {
-    $_SESSION['error'] = 'Akun belum diverifikasi';
-    header("Location: login.php");
-    exit;
+    $respondError('Akun belum diverifikasi');
 }
 
 // =====================================================
@@ -51,11 +66,11 @@ if ((int)$user['is_verified'] === 0) {
 // =====================================================
 if ((int)$user['is_active'] === 0) {
     $hasResigned = !empty($user['resigned_at']) || !empty(trim((string)($user['resign_reason'] ?? '')));
-    $_SESSION['error'] = $hasResigned
-        ? 'Akun Anda sudah dinonaktifkan. Hubungi administrator.'
-        : 'Akun Anda belum aktif. Silakan tunggu aktivasi manager.';
-    header("Location: login.php");
-    exit;
+    $respondError(
+        $hasResigned
+            ? 'Akun Anda sudah dinonaktifkan. Hubungi administrator.'
+            : 'Akun Anda belum aktif. Silakan tunggu aktivasi manager.'
+    );
 }
 
 // =====================================================
@@ -136,13 +151,18 @@ ems_set_remember_cookie(
 // REDIRECT BERDASARKAN POSITION
 // =====================================================
 $position = ems_normalize_position($user['position'] ?? '');
+$redirectTarget = ($position === 'trainee')
+    ? '/dashboard/index.php'
+    : '/dashboard/rekap_farmasi.php';
 
-// trainee → dashboard
-if ($position === 'trainee') {
-    header("Location: /dashboard/index.php");
-    exit;
+ems_release_session_lock();
+
+if ($wantsJson) {
+    ems_json_response([
+        'ok'       => true,
+        'redirect' => $redirectTarget,
+    ], 200);
 }
 
-// selain trainee → rekap farmasi
-header("Location: /dashboard/rekap_farmasi.php");
+header("Location: " . $redirectTarget);
 exit;
