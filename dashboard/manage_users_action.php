@@ -245,6 +245,9 @@ if ($action === 'resign') {
         $userId
     ]);
 
+    // Cabut semua token aktif saat user dinonaktifkan/resign
+    $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")->execute([$userId]);
+
     $_SESSION['flash_messages'][] = 'User berhasil dinonaktifkan.';
     header('Location: manage_users.php');
     exit;

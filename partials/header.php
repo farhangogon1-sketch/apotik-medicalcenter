@@ -233,22 +233,24 @@ if ($userId) {
 
                 modal.innerHTML = `
                     <div style="
-                        background:#fff;
-                        padding:20px;
-                        border-radius:12px;
+                        background:rgba(12, 74, 110, 0.96);
+                        border:1px solid rgba(56, 189, 248, 0.45);
+                        color:#f8fafc;
+                        padding:22px;
+                        border-radius:16px;
                         max-width:360px;
                         width:90%;
                         text-align:center;
-                        box-shadow:0 20px 40px rgba(0,0,0,.3);
+                        box-shadow:0 20px 45px rgba(2, 6, 23, 0.65);
                     ">
-                        <h3>Konfirmasi Status Farmasi</h3>
-                        <p>${message}</p>
-                        <p style="font-size:13px;color:#6b7280">
+                        <h3 style="margin:0 0 8px;color:#ffffff;font-size:17px;font-weight:700;">Konfirmasi Status Farmasi</h3>
+                        <p style="margin:0 0 8px;color:#e0f2fe;font-size:13.5px;line-height:1.5;">${message}</p>
+                        <p style="font-size:13px;color:#bae6fd;margin:0;">
                             Akan otomatis offline dalam
-                            <strong><span id="countdown">--:--</span></strong>
+                            <strong style="color:#ffffff;"><span id="countdown">--:--</span></strong>
                         </p>
 
-                        <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+                        <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap;">
                             <button onclick="confirmOnline()" class="btn-success">
                                 Ya, masih online
                             </button>

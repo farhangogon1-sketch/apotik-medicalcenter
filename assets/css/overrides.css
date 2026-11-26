@@ -934,7 +934,7 @@ textarea,
   width: 100% !important;
   box-sizing: border-box !important;
   min-height: 42px !important;
-  background: rgba(11, 19, 41, 0.75) !important;
+  background-color: rgba(11, 19, 41, 0.75) !important;
   border: 1px solid rgba(56, 189, 248, 0.35) !important;
   color: #ffffff !important;
   border-radius: 12px !important;
@@ -949,7 +949,7 @@ input:hover:not(:disabled):not([readonly]),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled):not([readonly]) {
   border-color: rgba(56, 189, 248, 0.6) !important;
-  background: rgba(11, 19, 41, 0.88) !important;
+  background-color: rgba(11, 19, 41, 0.88) !important;
 }
 
 input:focus,
@@ -958,7 +958,7 @@ textarea:focus,
 .form-input:focus,
 .form-select:focus {
   border-color: #38bdf8 !important;
-  background: rgba(8, 14, 30, 0.95) !important;
+  background-color: rgba(8, 14, 30, 0.95) !important;
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.28), 0 4px 14px rgba(0, 0, 0, 0.3) !important;
   outline: none !important;
 }
@@ -1063,11 +1063,19 @@ small,
 .helper-note,
 .meta-text,
 .meta-text-xs {
-  color: #7dd3fc !important;
+  color: #bae6fd !important;
   font-size: 11.5px !important;
-  line-height: 1.4 !important;
+  line-height: 1.45 !important;
   font-weight: 400 !important;
   margin-top: 4px;
+}
+
+.hint-info {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  display: block !important;
 }
 
 /* Action Buttons Wrap */
@@ -1884,7 +1892,7 @@ input[type="number"],
 input[type="password"],
 select,
 textarea {
-  background: rgba(12, 74, 110, 0.8) !important;
+  background-color: rgba(12, 74, 110, 0.8) !important;
   border: 1px solid rgba(56, 189, 248, 0.45) !important;
   color: #ffffff !important;
   border-radius: 10px !important;
@@ -2012,13 +2020,6 @@ input.toolbar-input {
 
 .hint-warning {
   color: #fde047 !important; /* Soft bright yellow */
-  font-size: 12px !important;
-  display: block !important;
-  margin-top: 4px !important;
-}
-
-.hint-info {
-  color: #7dd3fc !important; /* Soft bright sky blue */
   font-size: 12px !important;
   display: block !important;
   margin-top: 4px !important;
@@ -2263,10 +2264,434 @@ input.toolbar-input {
 /* Disabled inputs styling */
 input:disabled,
 select:disabled {
-  background: rgba(15, 23, 42, 0.6) !important;
+  background-color: rgba(15, 23, 42, 0.6) !important;
   color: #94a3b8 !important;
   border-color: rgba(56, 189, 248, 0.2) !important;
   cursor: not-allowed !important;
+}
+
+/* =========================================================
+   CONTRAST, OVERLAP & LAYOUT POLISH PATCH
+   ========================================================= */
+
+/* Keep utility labels natural without cramped uppercase/margin */
+.dt-search label,
+.dt-length label,
+.file-upload-label {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  margin-bottom: 0 !important;
+}
+
+/* Topbar mobile spacing & overflow protection */
+.topbar {
+  gap: 8px !important;
+}
+
+.topbar-brand,
+.topbar-user {
+  min-width: 0 !important;
+}
+
+.topbar-title,
+.topbar-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .topbar-clock {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+  }
+
+  .topbar-clock-date {
+    display: none !important;
+  }
+
+  .topbar-subtitle {
+    display: none !important;
+  }
+}
+
+/* Notice & Alert Dark-Glass Components */
+.notice-box,
+.info-notice,
+.alert {
+  border-radius: 14px !important;
+  padding: 12px 16px !important;
+  line-height: 1.55 !important;
+}
+
+.notice-info,
+.info-notice,
+.alert-info {
+  background: rgba(14, 165, 233, 0.18) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  color: #e0f2fe !important;
+}
+
+.alert-success {
+  background: rgba(16, 185, 129, 0.18) !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+  color: #d1fae5 !important;
+}
+
+.notice-warning,
+.alert-warning {
+  background: rgba(245, 158, 11, 0.18) !important;
+  border: 1px solid rgba(251, 191, 36, 0.48) !important;
+  color: #fef3c7 !important;
+}
+
+.notice-danger,
+.alert-danger,
+.alert-error {
+  background: rgba(239, 68, 68, 0.18) !important;
+  border: 1px solid rgba(248, 113, 113, 0.48) !important;
+  color: #fee2e2 !important;
+}
+
+.notice-box strong,
+.info-notice strong,
+.alert strong {
+  color: #ffffff !important;
+}
+
+.notice-box small,
+.notice-box .notice-detail-help,
+.info-notice small {
+  color: #e0f2fe !important;
+  opacity: 0.92;
+}
+
+.notice-warning .info-link,
+.info-link {
+  color: #fde047 !important;
+}
+
+.text-danger-strong {
+  color: #fca5a5 !important;
+}
+
+/* Farmasi Medic Info & Side Grid Overlap Fix */
+.medic-info {
+  background: rgba(11, 27, 58, 0.72) !important;
+  border: 1px solid rgba(56, 189, 248, 0.32) !important;
+  color: #e0f2fe !important;
+}
+
+.medic-name {
+  color: #e0f2fe !important;
+}
+
+.medic-name strong {
+  color: #ffffff !important;
+}
+
+.status-online {
+  color: #34d399 !important;
+  font-weight: 700 !important;
+}
+
+.status-offline {
+  color: #f87171 !important;
+  font-weight: 700 !important;
+}
+
+.farmasi-side-grid {
+  align-items: stretch !important;
+  margin-bottom: 20px !important;
+}
+
+.farmasi-side-grid > .card,
+.farmasi-side-grid .card-online-medics {
+  margin-bottom: 0 !important;
+  height: 100% !important;
+}
+
+.online-medics-list {
+  height: auto !important;
+  min-height: 220px !important;
+  max-height: 360px !important;
+  scroll-snap-type: none !important;
+  gap: 10px !important;
+  padding-right: 4px !important;
+}
+
+.activity-feed-list {
+  height: auto !important;
+  min-height: 220px !important;
+  max-height: 360px !important;
+}
+
+.online-medic-row {
+  background: rgba(8, 22, 48, 0.78) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  gap: 12px !important;
+}
+
+.online-medic-head {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.online-medic-identity strong {
+  color: #ffffff !important;
+}
+
+.online-medic-subtitle {
+  color: #bae6fd !important;
+}
+
+.online-medic-inline-meta {
+  color: #94a3b8 !important;
+}
+
+.online-medic-inline-meta strong {
+  color: #e0f2fe !important;
+}
+
+.online-medic-stat-card {
+  background: rgba(11, 19, 41, 0.72) !important;
+  border: 1px solid rgba(56, 189, 248, 0.25) !important;
+}
+
+.online-medic-stat-card-success {
+  background: rgba(6, 78, 59, 0.45) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+}
+
+.online-medic-stat-label {
+  color: #94a3b8 !important;
+}
+
+.online-medic-stat-card strong {
+  color: #ffffff !important;
+}
+
+.weekly-online {
+  background: rgba(14, 165, 233, 0.24) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  color: #e0f2fe !important;
+}
+
+.weekly-badge-muted {
+  background: rgba(51, 65, 85, 0.55) !important;
+  border: 1px solid rgba(148, 163, 184, 0.35) !important;
+  color: #cbd5e1 !important;
+}
+
+/* Activity Feed Card Dark Theme */
+.activity-feed-card {
+  background: rgba(8, 22, 48, 0.72) !important;
+  border: 1px solid rgba(56, 189, 248, 0.32) !important;
+  color: #f8fafc !important;
+}
+
+.activity-feed-header {
+  border-bottom-color: rgba(56, 189, 248, 0.22) !important;
+}
+
+.activity-feed-title {
+  color: #ffffff !important;
+}
+
+.activity-feed-item {
+  border-bottom-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+.activity-medic {
+  color: #ffffff !important;
+}
+
+.activity-description {
+  color: #bae6fd !important;
+}
+
+.activity-time {
+  color: #94a3b8 !important;
+}
+
+.activity-sound-btn,
+.activity-feed-close {
+  background: rgba(12, 74, 110, 0.65) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  color: #e0f2fe !important;
+}
+
+.activity-sound-btn.is-muted {
+  background: rgba(30, 41, 59, 0.75) !important;
+  color: #94a3b8 !important;
+}
+
+/* Inbox Dropdown, Modal & Autocomplete Dropdowns */
+.inbox-dropdown,
+.consumer-search-dropdown,
+.ems-suggestion-box {
+  background: rgba(11, 19, 41, 0.98) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55) !important;
+}
+
+.inbox-header {
+  border-bottom-color: rgba(56, 189, 248, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.inbox-item,
+.consumer-search-item,
+.medic-suggestion-item {
+  border-bottom: 1px solid rgba(56, 189, 248, 0.15) !important;
+  color: #e0f2fe !important;
+}
+
+.inbox-item.unread {
+  background: rgba(14, 165, 233, 0.16) !important;
+}
+
+.inbox-item:hover,
+.consumer-search-item:hover,
+.medic-suggestion-item:hover {
+  background: rgba(14, 165, 233, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.inbox-item-title,
+.inbox-item-title strong {
+  color: #ffffff !important;
+}
+
+.inbox-item-meta,
+.inbox-empty {
+  color: #94a3b8 !important;
+}
+
+.inbox-modal-message {
+  color: #e0f2fe !important;
+}
+
+.inbox-modal-message strong {
+  color: #ffffff !important;
+}
+
+/* Status Boxes (validasi.php & detail badges) */
+.status-box {
+  background: rgba(11, 27, 58, 0.72) !important;
+  border: 1px solid rgba(56, 189, 248, 0.3) !important;
+  color: #e0f2fe !important;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+}
+
+.status-box.verified {
+  background: rgba(6, 78, 59, 0.42) !important;
+  border-color: rgba(16, 185, 129, 0.48) !important;
+  color: #a7f3d0 !important;
+}
+
+.status-box.pending {
+  background: rgba(120, 53, 15, 0.45) !important;
+  border-color: rgba(245, 158, 11, 0.48) !important;
+  color: #fde68a !important;
+}
+
+.stats-label {
+  color: #94a3b8 !important;
+}
+
+.stats-teal { color: #2dd4bf !important; }
+.stats-sky { color: #38bdf8 !important; }
+.stats-amber { color: #fbbf24 !important; }
+.stats-emerald { color: #34d399 !important; }
+
+/* Total item info readable text */
+.total-item-info {
+  color: #e0f2fe !important;
+}
+
+/* Scoped Contrast Safety Net inside Dark Cards, Modals & Tables */
+.card .bg-white,
+.modal-box .bg-white,
+.modal-card .bg-white,
+.modal-head.bg-white {
+  background-color: rgba(11, 27, 58, 0.78) !important;
+  color: #f8fafc !important;
+  border-color: rgba(56, 189, 248, 0.28) !important;
+}
+
+.card .bg-gray-50,
+.card .bg-blue-50,
+.modal-box .bg-gray-50,
+.modal-box .bg-blue-50 {
+  background-color: rgba(15, 23, 42, 0.65) !important;
+  border-color: rgba(56, 189, 248, 0.25) !important;
+  color: #e0f2fe !important;
+}
+
+.card .bg-amber-50,
+.modal-box .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.4) !important;
+  border-color: rgba(245, 158, 11, 0.42) !important;
+  color: #fde68a !important;
+}
+
+.card .bg-red-50,
+.modal-box .bg-red-50 {
+  background-color: rgba(127, 29, 29, 0.4) !important;
+  border-color: rgba(239, 68, 68, 0.42) !important;
+  color: #fecaca !important;
+}
+
+.card .text-gray-900,
+.card .text-gray-800,
+.card .text-gray-700,
+.modal-box .text-gray-900,
+.modal-box .text-gray-800,
+.modal-box .text-gray-700,
+.modal-card .text-gray-700 {
+  color: #f8fafc !important;
+}
+
+.card .text-gray-600,
+.card .text-gray-500,
+.card .text-gray-400,
+.modal-box .text-gray-600,
+.modal-box .text-gray-500,
+.modal-card .text-gray-600 {
+  color: #cbd5e1 !important;
+}
+
+.card .text-emerald-700,
+.modal-box .text-emerald-700,
+.salary-summary .text-emerald-700 {
+  color: #34d399 !important;
+}
+
+.card .text-amber-700,
+.modal-box .text-amber-700,
+.salary-summary .text-amber-700 {
+  color: #fbbf24 !important;
+}
+
+.card .text-blue-700,
+.card .text-sky-700,
+.modal-box .text-blue-700,
+.modal-box .text-sky-700 {
+  color: #38bdf8 !important;
+}
+
+.card .text-red-700,
+.card .text-red-600,
+.modal-box .text-red-700 {
+  color: #f87171 !important;
 }
 
 

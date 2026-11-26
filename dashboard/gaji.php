@@ -190,9 +190,9 @@ $salary = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             <div class="salary-summary-title">Total Bonus (40%)</div>
                             <div class="salary-summary-value"><?= dollar($rekap['total_bonus']) ?></div>
                             <div class="salary-summary-sub">
-                                Sudah dibayarkan: <span class="font-semibold text-emerald-700"><?= dollar($totalPaidBonus) ?></span>
+                                Sudah dibayarkan: <span class="font-semibold text-emerald-300"><?= dollar($totalPaidBonus) ?></span>
                                 <span class="mx-1 text-slate-300">•</span>
-                                Sisa: <span class="font-semibold text-amber-700"><?= dollar($sisaBonus) ?></span>
+                                Sisa: <span class="font-semibold text-amber-300"><?= dollar($sisaBonus) ?></span>
                             </div>
                         </div>
 

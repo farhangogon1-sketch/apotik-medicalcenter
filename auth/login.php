@@ -79,43 +79,6 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                  LOGIN FORM
                  ============================================ -->
                     <form id="loginForm" method="POST" action="/auth/login_process.php" class="space-y-4">
-                        <?php if (isset($_GET['confirm'])): ?>
-                            <div class="modal-overlay" id="confirmModal">
-                                <div class="modal-box modal-shell modal-frame-md">
-                                    <div class="modal-head">
-                                        <div class="modal-title inline-flex items-center gap-2">
-                                            <?= ems_icon('exclamation-triangle', 'h-5 w-5 text-amber-400') ?>
-                                            <span>Perangkat Lain Terdeteksi</span>
-                                        </div>
-                                        <a href="login.php" class="modal-close-btn" aria-label="Tutup">
-                                            <?= ems_icon('x-mark', 'h-5 w-5') ?>
-                                        </a>
-                                    </div>
-
-                                    <div class="modal-content">
-                                        <p class="text-sm text-sky-100">
-                                            Akun ini sedang aktif di perangkat lain.
-                                            Jika Anda melanjutkan, perangkat sebelumnya akan otomatis keluar.
-                                        </p>
-                                    </div>
-
-                                    <div class="modal-foot">
-                                        <div class="modal-actions justify-end">
-                                            <a href="login.php" class="btn-secondary">Batal</a>
-                                            <button
-                                                type="submit"
-                                                name="force_login"
-                                                value="1"
-                                                class="btn-warning"
-                                                formnovalidate>
-                                                Lanjutkan di perangkat ini
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endif; ?>
-
                         <div>
                             <div class="text-xl font-bold text-white">Masuk Portal Staf</div>
                             <div class="text-sm text-sky-200">Gunakan nama lengkap dan PIN 4 digit.</div>
@@ -169,14 +132,14 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                         enctype="multipart/form-data">
                         <div class="space-y-4">
                             <div>
-                                <div class="text-lg font-semibold text-slate-900">Daftar</div>
-                                <div class="text-sm text-slate-600">Lengkapi data dan unggah lampiran pendukung.</div>
+                                <div class="text-lg font-semibold text-white">Daftar</div>
+                                <div class="text-sm text-sky-200">Lengkapi data dan unggah lampiran pendukung.</div>
                             </div>
 
                             <div class="grid gap-4 md:grid-cols-2">
                                 <div class="space-y-4">
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">Nama Lengkap</label>
+                                        <label class="text-sm font-semibold text-sky-100">Nama Lengkap</label>
                                         <input
                                             type="text"
                                             name="full_name"
@@ -188,7 +151,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">PIN</label>
+                                        <label class="text-sm font-semibold text-sky-100">PIN</label>
                                         <input
                                             type="password"
                                             name="pin"
@@ -201,7 +164,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">Batch</label>
+                                        <label class="text-sm font-semibold text-sky-100">Batch</label>
                                         <input
                                             type="number"
                                             name="batch"
@@ -212,8 +175,8 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">Role</label>
-                                        <input type="text" value="Staff" disabled class="bg-slate-50 text-slate-700">
+                                        <label class="text-sm font-semibold text-sky-100">Role</label>
+                                        <input type="text" value="Staff" disabled class="bg-sky-900/50 text-sky-100">
                                         <input type="hidden" name="role" value="Staff">
                                     </div>
                                 </div>
@@ -222,7 +185,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     <div class="section-form-title">Data Pribadi</div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">Citizen ID</label>
+                                        <label class="text-sm font-semibold text-sky-100">Citizen ID</label>
                                         <input
                                             type="text"
                                             name="citizen_id"
@@ -231,7 +194,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">No HP IC</label>
+                                        <label class="text-sm font-semibold text-sky-100">No HP IC</label>
                                         <input
                                             type="number"
                                             name="no_hp_ic"
@@ -240,7 +203,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="text-sm font-semibold text-slate-900">Jenis Kelamin</label>
+                                        <label class="text-sm font-semibold text-sky-100">Jenis Kelamin</label>
                                         <select name="jenis_kelamin" required>
                                             <option value="">-- Pilih Jenis Kelamin --</option>
                                             <option value="Laki-laki">Laki-laki</option>
@@ -255,7 +218,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
                             <div class="grid gap-4 md:grid-cols-3">
                                 <div class="doc-upload-wrapper m-0">
                                     <div class="doc-upload-header">
-                                        <label class="text-sm font-semibold text-slate-900">Sertifikat Heli</label>
+                                        <label class="text-sm font-semibold text-sky-100">Sertifikat Heli</label>
                                         <span class="badge-muted-mini">Opsional</span>
                                     </div>
                                     <div class="doc-upload-input">
@@ -274,10 +237,10 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 	                                <div class="file-selected-name" data-for="sertifikatHeli"></div>
 
                                         <div class="mt-3 flex items-start gap-3">
-                                            <img id="thumbHeli" class="hidden h-16 w-16 rounded-xl border border-slate-200 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Heli">
+                                            <img id="thumbHeli" class="hidden h-16 w-16 rounded-xl border border-sky-400/35 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Heli">
                                             <div class="min-w-0">
-                                                <div id="nameHeli" class="hidden truncate text-xs font-semibold text-slate-700"></div>
-                                                <div id="hintHeli" class="hidden mt-0.5 text-xs text-slate-500">Klik gambar untuk perbesar.</div>
+                                                <div id="nameHeli" class="hidden truncate text-xs font-semibold text-sky-100"></div>
+                                                <div id="hintHeli" class="hidden mt-0.5 text-xs text-sky-300">Klik gambar untuk perbesar.</div>
                                             </div>
                                         </div>
                                     </div>
@@ -285,7 +248,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 
                                 <div class="doc-upload-wrapper m-0">
                                     <div class="doc-upload-header">
-                                        <label class="text-sm font-semibold text-slate-900">Sertifikat Operasi</label>
+                                        <label class="text-sm font-semibold text-sky-100">Sertifikat Operasi</label>
                                         <span class="badge-muted-mini">Opsional</span>
                                     </div>
                                     <div class="doc-upload-input">
@@ -304,10 +267,10 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 	                                <div class="file-selected-name" data-for="sertifikatOperasi"></div>
 
                                         <div class="mt-3 flex items-start gap-3">
-                                            <img id="thumbOperasi" class="hidden h-16 w-16 rounded-xl border border-slate-200 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Operasi">
+                                            <img id="thumbOperasi" class="hidden h-16 w-16 rounded-xl border border-sky-400/35 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Operasi">
                                             <div class="min-w-0">
-                                                <div id="nameOperasi" class="hidden truncate text-xs font-semibold text-slate-700"></div>
-                                                <div id="hintOperasi" class="hidden mt-0.5 text-xs text-slate-500">Klik gambar untuk perbesar.</div>
+                                                <div id="nameOperasi" class="hidden truncate text-xs font-semibold text-sky-100"></div>
+                                                <div id="hintOperasi" class="hidden mt-0.5 text-xs text-sky-300">Klik gambar untuk perbesar.</div>
                                             </div>
                                         </div>
                                     </div>
@@ -315,7 +278,7 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 
                                 <div class="doc-upload-wrapper m-0">
                                     <div class="doc-upload-header">
-                                        <label class="text-sm font-semibold text-slate-900">Sertifikat Academy</label>
+                                        <label class="text-sm font-semibold text-sky-100">Sertifikat Academy</label>
                                         <span class="badge-muted-mini">Opsional</span>
                                     </div>
                                     <div class="doc-upload-input">
@@ -334,10 +297,10 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 	                                <div class="file-selected-name" data-for="sertifikatAcademy"></div>
 
                                         <div class="mt-3 flex items-start gap-3">
-                                            <img id="thumbAcademy" class="hidden h-16 w-16 rounded-xl border border-slate-200 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Academy">
+                                            <img id="thumbAcademy" class="hidden h-16 w-16 rounded-xl border border-sky-400/35 object-cover identity-photo cursor-zoom-in" alt="Pratinjau Sertifikat Academy">
                                             <div class="min-w-0">
-                                                <div id="nameAcademy" class="hidden truncate text-xs font-semibold text-slate-700"></div>
-                                                <div id="hintAcademy" class="hidden mt-0.5 text-xs text-slate-500">Klik gambar untuk perbesar.</div>
+                                                <div id="nameAcademy" class="hidden truncate text-xs font-semibold text-sky-100"></div>
+                                                <div id="hintAcademy" class="hidden mt-0.5 text-xs text-sky-300">Klik gambar untuk perbesar.</div>
                                             </div>
                                         </div>
                                     </div>

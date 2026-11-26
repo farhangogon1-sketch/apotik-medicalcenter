@@ -36,7 +36,19 @@ $sales = [];
 // ===============================
 // QUERY DATA KONSUMEN (DINAMIS)
 // ===============================
+$hasSalesCitizenCol = false;
+try {
+    $stmtCol = $pdo->query("SHOW COLUMNS FROM sales LIKE 'citizen_id'");
+    $hasSalesCitizenCol = (bool)($stmtCol && $stmtCol->fetch(PDO::FETCH_ASSOC));
+} catch (Throwable $e) {
+    $hasSalesCitizenCol = false;
+}
+
 if ($q !== '' || ($startDate && $endDate)) {
+
+    $citizenSelect = $hasSalesCitizenCol
+        ? "COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS citizen_id"
+        : "im.citizen_id";
 
     $sql = "
         SELECT
@@ -50,7 +62,7 @@ if ($q !== '' || ($startDate && $endDate)) {
             (s.qty_bandage + s.qty_ifaks + s.qty_painkiller) AS total_item,
             s.price,
             s.identity_id,
-            im.citizen_id
+            {$citizenSelect}
         FROM sales s
         LEFT JOIN identity_master im ON im.id = s.identity_id
         WHERE 1=1
@@ -60,10 +72,13 @@ if ($q !== '' || ($startDate && $endDate)) {
 
     // FILTER KEYWORD
     if ($q !== '') {
+        $citizenFilter = $hasSalesCitizenCol
+            ? "OR s.citizen_id LIKE :q OR im.citizen_id LIKE :q"
+            : "OR im.citizen_id LIKE :q";
         $sql .= "
             AND (
                 s.consumer_name LIKE :q
-                OR im.citizen_id LIKE :q
+                {$citizenFilter}
                 OR s.medic_name LIKE :q
             )
         ";

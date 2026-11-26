@@ -2,12 +2,12 @@
   white-space: pre-line;
   font-size: 12px;
   line-height: 1.75rem;
-  color: #334155;
+  color: #e0f2fe;
 }
 
 .inbox-modal-message strong {
   font-weight: 600;
-  color: #0f172a;
+  color: #ffffff;
 }
 
 .inbox-modal-actions {

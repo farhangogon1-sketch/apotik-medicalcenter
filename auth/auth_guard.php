@@ -28,16 +28,17 @@ if (isset($_SESSION['user_rh'])) {
             $hasDivisionColumn = authGuardUserRhHasColumn($pdo, 'division');
             $divisionSelect = $hasDivisionColumn ? ', division' : '';
             $stmt = $pdo->prepare("
-                SELECT role, position, full_name, cuti_status, cuti_start_date, cuti_end_date{$divisionSelect}
+                SELECT role, position, full_name, citizen_id, is_active, is_verified, cuti_status, cuti_start_date, cuti_end_date{$divisionSelect}
                 FROM user_rh 
                 WHERE id = ? 
                 LIMIT 1
             ");
             $stmt->execute([$uid]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($row) {
+            if ($row && (int)($row['is_active'] ?? 0) === 1 && (int)($row['is_verified'] ?? 0) === 1) {
                 $_SESSION['user_rh']['role'] = $row['role'] ?? ($_SESSION['user_rh']['role'] ?? '');
                 $_SESSION['user_rh']['position'] = ems_normalize_position($row['position'] ?? '');
+                $_SESSION['user_rh']['citizen_id'] = $row['citizen_id'] ?? ($_SESSION['user_rh']['citizen_id'] ?? '');
                 $_SESSION['user_rh']['cuti_status'] = $row['cuti_status'] ?? null;
                 $_SESSION['user_rh']['cuti_start_date'] = $row['cuti_start_date'] ?? null;
                 $_SESSION['user_rh']['cuti_end_date'] = $row['cuti_end_date'] ?? null;
@@ -48,8 +49,11 @@ if (isset($_SESSION['user_rh'])) {
                     $_SESSION['user_rh']['full_name'] = $row['full_name'];
                 }
             } else {
-                // User deleted
+                // User deleted atau dinonaktifkan
                 unset($_SESSION['user_rh']);
+                setcookie('remember_login', '', time() - 3600, '/');
+                header("Location: /auth/login.php");
+                exit;
             }
         } catch (Throwable $e) {
             // Soft-fail: still normalize whatever is in session
@@ -72,37 +76,53 @@ if (isset($_SESSION['user_rh'])) {
     return;
 }
 
-if (!empty($_COOKIE['remember_login'])) {
+if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
 
     [$userId, $token] = explode(':', $_COOKIE['remember_login'], 2);
+    $userId = (int)$userId;
 
-    $stmt = $pdo->prepare("
-        SELECT * FROM remember_tokens
-        WHERE user_id = ?
-          AND expired_at > NOW()
-    ");
-    $stmt->execute([$userId]);
-    $tokens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($userId > 0 && $token !== '') {
+        $stmt = $pdo->prepare("
+            SELECT * FROM remember_tokens
+            WHERE user_id = ?
+              AND expired_at > NOW()
+        ");
+        $stmt->execute([$userId]);
+        $tokens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    foreach ($tokens as $row) {
-        if (password_verify($token, $row['token_hash'])) {
+        foreach ($tokens as $row) {
+            if (password_verify($token, $row['token_hash'])) {
 
-            $stmt = $pdo->prepare("SELECT * FROM user_rh WHERE id = ? LIMIT 1");
-            $stmt->execute([$userId]);
-            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+                $stmt = $pdo->prepare("SELECT * FROM user_rh WHERE id = ? LIMIT 1");
+                $stmt->execute([$userId]);
+                $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($user) {
-                $_SESSION['user_rh'] = [
-            'id'       => $user['id'],
-            'name'     => $user['full_name'],
-            'role'     => $user['role'],
-            'position' => ems_normalize_position($user['position'] ?? ''),
-            'division' => ems_normalize_division($user['division'] ?? ''),
-            'cuti_status' => $user['cuti_status'] ?? null,
-            'cuti_start_date' => $user['cuti_start_date'] ?? null,
-            'cuti_end_date' => $user['cuti_end_date'] ?? null
-        ];
-                return;
+                if ($user && (int)($user['is_active'] ?? 0) === 1 && (int)($user['is_verified'] ?? 0) === 1) {
+                    $_SESSION['user_rh'] = [
+                        'id'              => $user['id'],
+                        'name'            => $user['full_name'],
+                        'full_name'       => $user['full_name'],
+                        'citizen_id'      => $user['citizen_id'] ?? '',
+                        'role'            => $user['role'],
+                        'position'        => ems_normalize_position($user['position'] ?? ''),
+                        'division'        => ems_normalize_division($user['division'] ?? ''),
+                        'cuti_status'     => $user['cuti_status'] ?? null,
+                        'cuti_start_date' => $user['cuti_start_date'] ?? null,
+                        'cuti_end_date'   => $user['cuti_end_date'] ?? null
+                    ];
+
+                    $currentScript = basename((string)($_SERVER['PHP_SELF'] ?? ''));
+                    $currentPath = str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? ''));
+                    if ($currentScript !== '' && str_contains($currentPath, '/dashboard/')) {
+                        ems_enforce_dashboard_page_access(
+                            $_SESSION['user_rh']['division'] ?? '',
+                            $currentScript,
+                            '/dashboard/index.php'
+                        );
+                    }
+
+                    return;
+                }
             }
         }
     }

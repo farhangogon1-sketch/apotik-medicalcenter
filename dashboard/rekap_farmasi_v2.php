@@ -140,9 +140,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 3) Tambah transaksi penjualan (bisa beberapa paket sekaligus)
     if ($action === 'add_sale') {
-        // Disable auto merge jika identity aktif
-        if ($identityId > 0) {
-            $autoMerge = false;
+        $autoMerge = false;
+        $rawCitizenId = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string)($_POST['citizen_id'] ?? ''))));
+        if ($rawCitizenId === '' && $identityId > 0) {
+            $stmtCidLookup = $pdo->prepare("SELECT citizen_id FROM identity_master WHERE id = ? LIMIT 1");
+            $stmtCidLookup->execute([$identityId]);
+            $rawCitizenId = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string)($stmtCidLookup->fetchColumn() ?: ''))));
         }
 
         $postedToken = $_POST['tx_token'] ?? '';
@@ -173,8 +176,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $forceOverLimit = isset($_POST['force_overlimit']) && $_POST['force_overlimit'] === '1';
 
-                if ($consumerName === '') {
-                    $errors[] = "Identitas konsumen wajib diisi.";
+                if ($consumerName === '' || ($identityId <= 0 && $rawCitizenId === '')) {
+                    $errors[] = "Identitas Citizen ID konsumen wajib diisi melalui scan identitas.";
                 }
 
                 // ===============================
@@ -228,21 +231,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     // ===============================
-                    // TOTAL HARI INI (DB)
+                    // TOTAL HARI INI (DB - HANYA BERDASARKAN CITIZEN ID)
                     // ===============================
-                    $stmt = $pdo->prepare("
-                        SELECT 
-                            COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-                            COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-                            COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-                        FROM sales
-                        WHERE identity_id = :identity_id
-                        AND DATE(created_at) = :today
-                    ");
-                    $stmt->execute([
-                        ':identity_id' => $identityId,
-                        ':today'       => $todayDate,
-                    ]);
+                    if ($rawCitizenId !== '') {
+                        $stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
+                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
+                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
+                            FROM sales s
+                            LEFT JOIN identity_master im ON im.id = s.identity_id
+                            WHERE DATE(s.created_at) = :today
+                              AND (
+                                  UPPER(TRIM(COALESCE(im.citizen_id, ''))) = :citizen_id
+                                  OR s.identity_id = :identity_id
+                              )
+                        ");
+                        $stmt->execute([
+                            ':citizen_id'  => $rawCitizenId,
+                            ':identity_id' => $identityId,
+                            ':today'       => $todayDate,
+                        ]);
+                    } else {
+                        $stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(SUM(qty_bandage),0)    AS total_bandage,
+                                COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
+                                COALESCE(SUM(qty_painkiller),0) AS total_painkiller
+                            FROM sales
+                            WHERE identity_id = :identity_id
+                            AND DATE(created_at) = :today
+                        ");
+                        $stmt->execute([
+                            ':identity_id' => $identityId,
+                            ':today'       => $todayDate,
+                        ]);
+                    }
 
                     $totals = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
                         'total_bandage'    => 0,
@@ -251,7 +275,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ];
 
                     // ===============================
-                    // VALIDASI 1 IDENTITAS = 1 TRANSAKSI / HARI
+                    // VALIDASI 1 CITIZEN ID = 1 TRANSAKSI / HARI
                     // ===============================
                     $totalToday =
                         (int)$totals['total_bandage'] +
@@ -259,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         (int)$totals['total_painkiller'];
 
                     if ($totalToday > 0) {
-                        $errors[] = "Konsumen ini sudah melakukan transaksi hari ini (berdasarkan identitas).";
+                        $errors[] = "Konsumen ini sudah melakukan transaksi hari ini (berdasarkan Citizen ID).";
                     }
 
                     $newBandage = $totals['total_bandage'] + $addBandage;
@@ -293,36 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                // ===============================
-                // AUTO MERGE KONSUMEN
-                // ===============================
-                if (empty($errors) && $autoMerge && !empty($mergeTargets)) {
-
-                    $stmtMerge = $pdo->prepare("
-            UPDATE sales 
-            SET consumer_name = :new
-            WHERE consumer_name = :old
-        ");
-
-                    $merged = 0;
-
-                    foreach ($mergeTargets as $old) {
-                        if (!is_string($old)) continue;
-                        $old = trim($old);
-                        if ($old === '' || strcasecmp($old, $consumerName) === 0) continue;
-
-                        $stmtMerge->execute([
-                            ':new' => $consumerName,
-                            ':old' => $old
-                        ]);
-
-                        $merged += $stmtMerge->rowCount();
-                    }
-
-                    if ($merged > 0) {
-                        $warnings[] = "{$merged} transaksi lama digabung ke {$consumerName}.";
-                    }
-                }
+                // Auto merge nama dinonaktifkan: deteksi penjualan hanya melalui Citizen ID.
 
                 // ===============================
                 // INSERT TRANSAKSI (AMAN)
@@ -471,47 +466,61 @@ $consumerNames = $pdo->query("
     ORDER BY consumer_name ASC
 ")->fetchAll(PDO::FETCH_COLUMN);
 
-// Totals harian per konsumen untuk limit-check di JS
+// Totals harian per Citizen ID / identity_id untuk limit-check di JS (bukan nama)
 $stmtDailyTotals = $pdo->prepare("
-    SELECT consumer_name,
-           COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-           COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-           COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-    FROM sales
-    WHERE DATE(created_at) = :today
-    GROUP BY consumer_name
+    SELECT s.identity_id,
+           UPPER(TRIM(COALESCE(im.citizen_id, ''))) AS citizen_id,
+           COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
+           COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
+           COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
+    FROM sales s
+    LEFT JOIN identity_master im ON im.id = s.identity_id
+    WHERE DATE(s.created_at) = :today
+      AND (s.identity_id > 0 OR COALESCE(im.citizen_id, '') <> '')
+    GROUP BY s.identity_id, UPPER(TRIM(COALESCE(im.citizen_id, '')))
 ");
 $stmtDailyTotals->execute([':today' => $todayDate]);
 $dailyTotalsRows = $stmtDailyTotals->fetchAll(PDO::FETCH_ASSOC);
 
 $dailyTotalsJS = [];
 foreach ($dailyTotalsRows as $row) {
-    $key = mb_strtolower(trim($row['consumer_name']));
-    $dailyTotalsJS[$key] = [
+    $cidKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($row['citizen_id'] ?? '')));
+    $idKey = (int)($row['identity_id'] ?? 0) > 0 ? ('id:' . (int)$row['identity_id']) : '';
+    $entry = [
         'bandage'    => (int)$row['total_bandage'],
         'ifaks'      => (int)$row['total_ifaks'],
         'painkiller' => (int)$row['total_painkiller'],
     ];
+    if ($cidKey !== '') {
+        $dailyTotalsJS[$cidKey] = $entry;
+    }
+    if ($idKey !== '') {
+        $dailyTotalsJS[$idKey] = $entry;
+    }
 }
 
-// Detail transaksi harian per konsumen (untuk ditampilkan di warning JS)
+// Detail transaksi harian per Citizen ID / identity_id (untuk ditampilkan di warning JS)
 $stmtDailyDetail = $pdo->prepare("
-    SELECT consumer_name, medic_name, package_name, created_at,
-           qty_bandage, qty_ifaks, qty_painkiller
-    FROM sales
-    WHERE DATE(created_at) = :today
-    ORDER BY created_at ASC
+    SELECT s.identity_id,
+           UPPER(TRIM(COALESCE(im.citizen_id, ''))) AS citizen_id,
+           s.consumer_name, s.medic_name, s.package_name, s.created_at,
+           s.qty_bandage, s.qty_ifaks, s.qty_painkiller
+    FROM sales s
+    LEFT JOIN identity_master im ON im.id = s.identity_id
+    WHERE DATE(s.created_at) = :today
+      AND (s.identity_id > 0 OR COALESCE(im.citizen_id, '') <> '')
+    ORDER BY s.created_at ASC
 ");
 $stmtDailyDetail->execute([':today' => $todayDate]);
 $detailRows = $stmtDailyDetail->fetchAll(PDO::FETCH_ASSOC);
 
 $dailyDetailJS = [];
 foreach ($detailRows as $row) {
-    $key = mb_strtolower(trim($row['consumer_name']));
-    if (!isset($dailyDetailJS[$key])) {
-        $dailyDetailJS[$key] = [];
-    }
-    $dailyDetailJS[$key][] = [
+    $cidKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($row['citizen_id'] ?? '')));
+    $idKey = (int)($row['identity_id'] ?? 0) > 0 ? ('id:' . (int)$row['identity_id']) : '';
+    $item = [
+        'citizen_id' => $cidKey,
+        'consumer_name' => $row['consumer_name'],
         'medic'      => $row['medic_name'],
         'package'    => $row['package_name'],
         'time'       => formatTanggalID($row['created_at']),
@@ -519,6 +528,12 @@ foreach ($detailRows as $row) {
         'ifaks'      => (int)$row['qty_ifaks'],
         'painkiller' => (int)$row['qty_painkiller'],
     ];
+    if ($cidKey !== '') {
+        $dailyDetailJS[$cidKey][] = $item;
+    }
+    if ($idKey !== '') {
+        $dailyDetailJS[$idKey][] = $item;
+    }
 }
 
 // Ambil data transaksi sesuai filter tanggal.
@@ -701,6 +716,7 @@ include __DIR__ . '/../partials/sidebar.php';
 
                     <!-- IDENTITAS (DARI OCR) -->
                     <input type="hidden" name="identity_id" id="identity_id">
+                    <input type="hidden" name="citizen_id" id="citizen_id">
 
                     <!-- ===============================
                     KONSUMEN
@@ -730,7 +746,7 @@ include __DIR__ . '/../partials/sidebar.php';
                                 readonly
                                 class="bg-slate-50 cursor-not-allowed">
 
-                            <small class="text-xs text-amber-700">
+                            <small class="text-xs text-amber-300">
                                 Nama akan terisi otomatis dari hasil scan identitas (KTP / ID).
                                 Input manual tidak diperbolehkan.
                             </small>
@@ -1096,13 +1112,14 @@ include __DIR__ . '/../partials/sidebar.php';
     </script>
 
     <script>
-        function saveConsumerData(identityId, name) {
+        function saveConsumerData(identityId, name, citizenId = '') {
             if (!identityId || !name) return;
             try {
                 localStorage.setItem(
                     CONSUMER_STORAGE_KEY,
                     JSON.stringify({
                         identity_id: identityId,
+                        citizen_id: String(citizenId || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
                         consumer_name: name
                     })
                 );
@@ -1114,6 +1131,7 @@ include __DIR__ . '/../partials/sidebar.php';
         function restoreConsumerData() {
             const nameInput = document.getElementById('consumerNameInput');
             const identityInput = document.getElementById('identity_id');
+            const citizenInput = document.getElementById('citizen_id');
 
             if (!nameInput || !identityInput) return;
 
@@ -1125,6 +1143,9 @@ include __DIR__ . '/../partials/sidebar.php';
                 if (!data.identity_id || !data.consumer_name) return;
 
                 identityInput.value = data.identity_id;
+                if (citizenInput && data.citizen_id) {
+                    citizenInput.value = String(data.citizen_id).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                }
                 nameInput.value = data.consumer_name;
                 nameInput.readOnly = true;
                 nameInput.style.background = '#f0fdf4';
@@ -1197,15 +1218,24 @@ include __DIR__ . '/../partials/sidebar.php';
             return '$ ' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
         }
 
-        function getBaseTotalsForConsumer(name) {
-            if (!name) {
+        function getIdentityDetectionKey() {
+            const citizenInput = document.getElementById('citizen_id');
+            const identityInput = document.getElementById('identity_id');
+            const cid = citizenInput ? String(citizenInput.value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase() : '';
+            if (cid) return cid;
+            const iid = identityInput ? parseInt(identityInput.value || '0', 10) : 0;
+            return iid > 0 ? ('id:' + iid) : '';
+        }
+
+        function getBaseTotalsForConsumer() {
+            const key = getIdentityDetectionKey();
+            if (!key) {
                 return {
                     bandage: 0,
                     ifaks: 0,
                     painkiller: 0
                 };
             }
-            const key = name.trim().toLowerCase();
             const data = DAILY_TOTALS[key];
             if (!data) {
                 return {
@@ -1332,10 +1362,10 @@ include __DIR__ . '/../partials/sidebar.php';
                 bonusEl.textContent = formatDollar(bonus);
             }
 
-            // ===== Cek limit harian berdasarkan nama konsumen =====
-            // ===== Cek transaksi harian (1 konsumen = 1 transaksi / hari) =====
+            // ===== Cek transaksi harian HANYA berdasarkan Citizen ID / identity_id =====
             const consumerInput = document.querySelector('input[name="consumer_name"]');
             const cname = consumerInput ? consumerInput.value.trim() : '';
+            const detectionKey = getIdentityDetectionKey();
 
             const warningBox = document.getElementById('limitWarning');
             const btnSubmit = document.getElementById('btnSubmit');
@@ -1343,9 +1373,8 @@ include __DIR__ . '/../partials/sidebar.php';
             let detail = [];
             let alreadyBoughtToday = false;
 
-            if (cname) {
-                const key = cname.trim().toLowerCase();
-                detail = DAILY_DETAIL[key] || [];
+            if (detectionKey) {
+                detail = DAILY_DETAIL[detectionKey] || [];
                 alreadyBoughtToday = detail.length > 0;
             }
 
@@ -1440,6 +1469,7 @@ include __DIR__ . '/../partials/sidebar.php';
 
             const consumerInput = document.querySelector('input[name="consumer_name"]');
             const identityInput = document.getElementById('identity_id');
+            const citizenInput = document.getElementById('citizen_id');
 
             const nameInput = document.getElementById('consumerNameInput');
             if (nameInput) {
@@ -1451,6 +1481,9 @@ include __DIR__ . '/../partials/sidebar.php';
             // Reset identitas dan nama
             if (identityInput) {
                 identityInput.value = '';
+            }
+            if (citizenInput) {
+                citizenInput.value = '';
             }
 
             if (consumerInput) {
@@ -1819,7 +1852,7 @@ include __DIR__ . '/../partials/sidebar.php';
 
     <div id="identityViewModal" class="modal-overlay hidden">
         <div class="modal-box modal-shell modal-frame-lg p-0">
-            <div class="modal-head sticky top-0 rounded-t-3xl bg-white px-5 py-4">
+            <div class="modal-head sticky top-0 rounded-t-3xl px-5 py-4">
                 <div class="modal-title inline-flex items-center gap-2">
                     <?= ems_icon('clipboard-document-list', 'h-5 w-5') ?> <span>Data Konsumen</span>
                 </div>
@@ -1829,7 +1862,7 @@ include __DIR__ . '/../partials/sidebar.php';
             </div>
             <div class="modal-content p-0">
                 <div id="identityViewContent" class="max-h-[calc(100vh-220px)] overflow-auto p-5">
-                    <p class="text-sm text-slate-500">Memuat data...</p>
+                    <p class="text-sm text-sky-200">Memuat data...</p>
                 </div>
             </div>
         </div>
@@ -1867,6 +1900,10 @@ include __DIR__ . '/../partials/sidebar.php';
 
         // Isi field otomatis
         document.getElementById('identity_id').value = e.data.identity_id;
+        const citizenInput = document.getElementById('citizen_id');
+        if (citizenInput) {
+            citizenInput.value = String(e.data.citizen_id || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        }
 
         const fullName = (
             (e.data.first_name || '') + ' ' +
@@ -1880,9 +1917,10 @@ include __DIR__ . '/../partials/sidebar.php';
             nameInput.style.background = '#f0fdf4';
 
             // Simpan ke localStorage
-            saveConsumerData(e.data.identity_id, fullName);
+            saveConsumerData(e.data.identity_id, fullName, e.data.citizen_id || '');
         }
 
+        recalcTotals();
         alert('Identitas berhasil dipindai dan dikunci.');
         closeIdentityScan();
     });

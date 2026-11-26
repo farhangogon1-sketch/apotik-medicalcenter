@@ -1,6 +1,6 @@
 <?php
 // =====================================================
-// LOGIN PROCESS — FINAL VERSION (ANTI DOUBLE LOGIN)
+// LOGIN PROCESS — MULTI-DEVICE AUTH
 // =====================================================
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -11,21 +11,12 @@ require __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
 
 // =====================================================
-// AMBIL INPUT (NORMAL / FORCE LOGIN)
+// AMBIL INPUT LOGIN (NAMA LENGKAP + PIN)
 // =====================================================
-$force = isset($_POST['force_login']);
+unset($_SESSION['pending_login']);
 
-// Jika force login, ambil dari session (BUKAN dari input)
-if ($force && isset($_SESSION['pending_login'])) {
-    $full_name = $_SESSION['pending_login']['full_name'];
-    $pin       = $_SESSION['pending_login']['pin'];
-
-    // Bersihkan data sementara
-    unset($_SESSION['pending_login']);
-} else {
-    $full_name = trim($_POST['full_name'] ?? '');
-    $pin       = trim($_POST['pin'] ?? '');
-}
+$full_name = trim($_POST['full_name'] ?? '');
+$pin       = trim($_POST['pin'] ?? '');
 
 // Validasi awal
 if ($full_name === '' || $pin === '') {
@@ -35,7 +26,7 @@ if ($full_name === '' || $pin === '') {
 }
 
 // =====================================================
-// CARI USER
+// CARI USER BERDASARKAN NAMA LENGKAP
 // =====================================================
 $stmt = $pdo->prepare("SELECT * FROM user_rh WHERE full_name = ? LIMIT 1");
 $stmt->execute([$full_name]);
@@ -57,7 +48,7 @@ if ((int)$user['is_verified'] === 0) {
 }
 
 // =====================================================
-// CEK STATUS AKTIF USER (REIGNED/NONAKTIF)
+// CEK STATUS AKTIF USER (RESIGNED/NONAKTIF)
 // =====================================================
 if ((int)$user['is_active'] === 0) {
     $hasResigned = !empty($user['resigned_at']) || !empty(trim((string)($user['resign_reason'] ?? '')));
@@ -80,49 +71,42 @@ if (is_user_on_cuti($pdo, $user['id'])) {
 }
 
 // =====================================================
-// CEK LOGIN DI DEVICE LAIN
+// BERSIHKAN TOKEN EXPIRED & TOKEN LAMA PERANGKAT INI SAJA
+// (PERANGKAT LAIN TETAP LOGIN)
 // =====================================================
-$stmt = $pdo->prepare("
-    SELECT COUNT(*) 
-    FROM remember_tokens
-    WHERE user_id = ?
-      AND expired_at > NOW()
-");
-$stmt->execute([$user['id']]);
-$activeToken = (int)$stmt->fetchColumn();
-
-// Jika masih ada token aktif & belum force login
-if ($activeToken > 0 && !$force) {
-
-    // Simpan data login sementara (AMAN, TIDAK DI HTML)
-    $_SESSION['pending_login'] = [
-        'full_name' => $full_name,
-        'pin'       => $pin
-    ];
-
-    header("Location: login.php?confirm=1");
-    exit;
-}
-
-// =====================================================
-// PAKSA LOGOUT DEVICE LAIN (HAPUS SEMUA TOKEN LAMA)
-// =====================================================
-$pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")
+$pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ? AND expired_at <= NOW()")
     ->execute([$user['id']]);
+
+if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'], ':')) {
+    [$cookieUserId, $cookieToken] = explode(':', $_COOKIE['remember_login'], 2);
+    if ((int)$cookieUserId === (int)$user['id'] && $cookieToken !== '') {
+        $oldStmt = $pdo->prepare("SELECT id, token_hash FROM remember_tokens WHERE user_id = ?");
+        $oldStmt->execute([$user['id']]);
+        foreach ($oldStmt->fetchAll(PDO::FETCH_ASSOC) as $oldRow) {
+            if (password_verify($cookieToken, $oldRow['token_hash'])) {
+                $pdo->prepare("DELETE FROM remember_tokens WHERE id = ?")->execute([$oldRow['id']]);
+                break;
+            }
+        }
+    }
+}
 
 // =====================================================
 // SET SESSION LOGIN
 // =====================================================
+session_regenerate_id(true);
 $_SESSION['user_rh'] = [
-    'id'       => $user['id'],
-    'name'     => $user['full_name'],
-    'role'     => $user['role'],
-    'position' => ems_normalize_position($user['position'] ?? ''),
-    'division' => ems_normalize_division($user['division'] ?? '')
+    'id'         => $user['id'],
+    'name'       => $user['full_name'],
+    'full_name'  => $user['full_name'],
+    'citizen_id' => $user['citizen_id'] ?? '',
+    'role'       => $user['role'],
+    'position'   => ems_normalize_position($user['position'] ?? ''),
+    'division'   => ems_normalize_division($user['division'] ?? '')
 ];
 
 // =====================================================
-// SIMPAN REMEMBER TOKEN BARU (1 TAHUN)
+// SIMPAN REMEMBER TOKEN BARU (1 TAHUN) UNTUK PERANGKAT INI
 // =====================================================
 $token = bin2hex(random_bytes(32));
 $hash  = password_hash($token, PASSWORD_DEFAULT);

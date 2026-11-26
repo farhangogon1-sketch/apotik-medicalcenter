@@ -61,10 +61,82 @@ function app_log($message)
     error_log($line, 3, __DIR__ . '/../storage/error_log.txt');
 }
 
+function farmasiNormalizeCitizenId(string $citizenId): string
+{
+    $clean = preg_replace('/[^A-Za-z0-9]/', '', trim($citizenId));
+    return strtoupper((string)$clean);
+}
+
+function farmasiSalesHasColumn(PDO $pdo, string $column): bool
+{
+    static $cache = [];
+
+    if (array_key_exists($column, $cache)) {
+        return $cache[$column];
+    }
+
+    try {
+        $stmt = $pdo->prepare("SHOW COLUMNS FROM sales LIKE ?");
+        $stmt->execute([$column]);
+        $cache[$column] = (bool)$stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $cache[$column] = false;
+    }
+
+    return $cache[$column];
+}
+
+function farmasiTableExists(PDO $pdo, string $table): bool
+{
+    static $cache = [];
+
+    if (array_key_exists($table, $cache)) {
+        return $cache[$table];
+    }
+
+    try {
+        $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
+        $stmt->execute([$table]);
+        $cache[$table] = (bool)$stmt->fetchColumn();
+    } catch (Throwable $e) {
+        $cache[$table] = false;
+    }
+
+    return $cache[$table];
+}
+
+function ensureSalesCitizenIdColumn(PDO $pdo): bool
+{
+    if (farmasiSalesHasColumn($pdo, 'citizen_id')) {
+        return true;
+    }
+
+    try {
+        $pdo->exec("ALTER TABLE sales ADD COLUMN citizen_id VARCHAR(64) NULL DEFAULT NULL AFTER consumer_name");
+    } catch (Throwable $e) {
+        // Abaikan jika sudah ada atau tidak punya izin ALTER
+    }
+
+    try {
+        $stmt = $pdo->query("SHOW COLUMNS FROM sales LIKE 'citizen_id'");
+        if ($stmt && $stmt->fetch(PDO::FETCH_ASSOC)) {
+            try {
+                $pdo->exec("CREATE INDEX idx_sales_citizen_id ON sales (citizen_id)");
+            } catch (Throwable $e) {
+                // Abaikan jika index sudah ada
+            }
+            return true;
+        }
+    } catch (Throwable $e) {
+        // Abaikan
+    }
+
+    return false;
+}
+
 function farmasiConsumerNameComparable(string $name): string
 {
-    $name = preg_replace('/\d+/u', ' ', $name);
-    $name = preg_replace("/[^\p{L}\s'\-]/u", ' ', $name);
+    $name = preg_replace("/[^\p{L}\p{N}\s'\-]/u", ' ', $name);
     $name = preg_replace('/\s+/u', ' ', (string)$name);
 
     return trim(mb_strtolower($name, 'UTF-8'));
@@ -72,12 +144,14 @@ function farmasiConsumerNameComparable(string $name): string
 
 function farmasiConsumerNameDisplay(string $name): string
 {
-    $normalized = farmasiConsumerNameComparable($name);
-    if ($normalized === '') {
+    $clean = preg_replace("/[^\p{L}\p{N}\s'\-]/u", ' ', $name);
+    $clean = preg_replace('/\s+/u', ' ', (string)$clean);
+    $clean = trim((string)$clean);
+    if ($clean === '') {
         return '';
     }
 
-    return mb_convert_case($normalized, MB_CASE_TITLE, 'UTF-8');
+    return mb_convert_case($clean, MB_CASE_TITLE, 'UTF-8');
 }
 
 function farmasiConsumerNameKey(string $name): string
@@ -249,15 +323,85 @@ function farmasiFindEquivalentConsumerNames(string $canonicalName, array $existi
     return array_values(array_unique($matches));
 }
 
-function fetchDistinctConsumerNames(PDO $pdo): array
+function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSalesIdentityCol, bool $hasIdentityMaster): array
 {
-    return $pdo->query("
-        SELECT DISTINCT consumer_name
-        FROM sales
-        WHERE consumer_name IS NOT NULL
-          AND consumer_name <> ''
-        ORDER BY consumer_name ASC
-    ")->fetchAll(PDO::FETCH_COLUMN);
+    $map = [];
+
+    if ($hasIdentityMaster) {
+        try {
+            $rows = $pdo->query("
+                SELECT citizen_id, TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS full_name
+                FROM identity_master
+                WHERE citizen_id IS NOT NULL
+                  AND TRIM(citizen_id) <> ''
+                ORDER BY id DESC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($rows as $r) {
+                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                if ($cid === '') continue;
+                if (!isset($map[$cid])) {
+                    $map[$cid] = trim((string)($r['full_name'] ?? ''));
+                }
+            }
+        } catch (Throwable $e) {
+            // Abaikan jika query identity_master gagal
+        }
+    }
+
+    try {
+        if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
+            $sql = "
+                SELECT
+                    COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS citizen_id,
+                    s.consumer_name
+                FROM sales s
+                LEFT JOIN identity_master im ON im.id = s.identity_id
+                WHERE COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) IS NOT NULL
+                  AND TRIM(COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id)) <> ''
+                ORDER BY s.id DESC
+                LIMIT 1000
+            ";
+        } elseif ($hasSalesCitizenCol) {
+            $sql = "
+                SELECT citizen_id, consumer_name
+                FROM sales
+                WHERE citizen_id IS NOT NULL
+                  AND TRIM(citizen_id) <> ''
+                ORDER BY id DESC
+                LIMIT 1000
+            ";
+        } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
+            $sql = "
+                SELECT im.citizen_id, s.consumer_name
+                FROM sales s
+                INNER JOIN identity_master im ON im.id = s.identity_id
+                WHERE im.citizen_id IS NOT NULL
+                  AND TRIM(im.citizen_id) <> ''
+                ORDER BY s.id DESC
+                LIMIT 1000
+            ";
+        } else {
+            $sql = '';
+        }
+
+        if ($sql !== '') {
+            $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
+                $cname = trim((string)($r['consumer_name'] ?? ''));
+                if ($cid === '') continue;
+                if (!isset($map[$cid]) || $map[$cid] === '') {
+                    $map[$cid] = $cname;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Abaikan
+    }
+
+    ksort($map, SORT_NATURAL | SORT_FLAG_CASE);
+    return $map;
 }
 
 function ensureFarmasiOnline(PDO $pdo, int $userId, string $medicName, string $medicJabatan, bool $confirmActivity = false): void
@@ -407,7 +551,10 @@ $clearFormNextLoad = false;
 
 // Tanggal lokal hari ini (WITA)
 $todayDate = date('Y-m-d');
-$consumerNames = fetchDistinctConsumerNames($pdo);
+$hasSalesCitizenCol = ensureSalesCitizenIdColumn($pdo) || farmasiSalesHasColumn($pdo, 'citizen_id');
+$hasSalesIdentityCol = farmasiSalesHasColumn($pdo, 'identity_id');
+$hasIdentityMaster = farmasiTableExists($pdo, 'identity_master');
+$citizenConsumerMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster);
 
 // ===============================
 // TOTAL TRANSAKSI MINGGU BERJALAN (SENIN–MINGGU)
@@ -570,12 +717,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 // ===============================
-                // AMBIL INPUT + NORMALISASI NAMA
+                // AMBIL INPUT CITIZEN ID + NAMA KONSUMEN
                 // ===============================
+                $rawCitizenId = trim((string)($_POST['citizen_id'] ?? ''));
+                $citizenId = farmasiNormalizeCitizenId($rawCitizenId);
                 $rawConsumerName = trim((string)($_POST['consumer_name'] ?? ''));
                 $consumerName = farmasiConsumerNameDisplay($rawConsumerName);
-                $mergeTargets = [];
-
 
                 $packageMainRaw = trim((string)($_POST['package_main'] ?? ''));
                 $isCustomPackage = $packageMainRaw === 'custom';
@@ -586,26 +733,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $forceOverLimit = isset($_POST['force_overlimit']) && $_POST['force_overlimit'] === '1';
 
+                if ($citizenId === '') {
+                    $errors[] = "Citizen ID konsumen wajib diisi.";
+                } elseif (!preg_match('/^[A-Z0-9]+$/', $citizenId)) {
+                    $errors[] = "Citizen ID hanya boleh berisi huruf dan angka tanpa spasi.";
+                }
+
                 if ($consumerName === '') {
                     $errors[] = "Nama konsumen wajib diisi.";
-                } else {
-                    if (preg_match('/\d/u', $rawConsumerName)) {
-                        $warnings[] = "Angka pada nama konsumen dihapus otomatis. Nama disimpan sebagai {$consumerName}.";
-                    }
+                }
 
-                    $autoMerge = (
-                        isset($_POST['auto_merge']) &&
-                        $_POST['auto_merge'] === '1' &&
-                        isset($_POST['merge_targets']) &&
-                        $_POST['merge_targets'] !== ''
-                    );
-                    if ($autoMerge) {
-                        $decoded = json_decode($_POST['merge_targets'], true);
-                        if (is_array($decoded)) {
-                            $mergeTargets = array_values(array_unique(array_filter($decoded, static function ($item) use ($consumerName) {
-                                return is_string($item) && trim($item) !== '' && strcasecmp(trim($item), $consumerName) !== 0;
-                            })));
+                $identityId = null;
+                if (empty($errors) && $hasIdentityMaster) {
+                    try {
+                        $stmtIdentity = $pdo->prepare("SELECT id FROM identity_master WHERE UPPER(TRIM(citizen_id)) = ? LIMIT 1");
+                        $stmtIdentity->execute([$citizenId]);
+                        $foundIdentityId = $stmtIdentity->fetchColumn();
+                        if ($foundIdentityId) {
+                            $identityId = (int)$foundIdentityId;
                         }
+                    } catch (Throwable $e) {
+                        $identityId = null;
                     }
                 }
 
@@ -653,32 +801,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->beginTransaction();
                     $transactionStarted = true;
 
-                    if (!empty($mergeTargets)) {
-                        $stmtMerge = $pdo->prepare("
-                            UPDATE sales
-                            SET consumer_name = :new
-                            WHERE consumer_name = :old
-                        ");
-
-                        $merged = 0;
-                        foreach ($mergeTargets as $old) {
-                            $old = trim((string)$old);
-                            if ($old === '' || strcasecmp($old, $consumerName) === 0) {
-                                continue;
-                            }
-
-                            $stmtMerge->execute([
-                                ':new' => $consumerName,
-                                ':old' => $old
-                            ]);
-                            $merged += $stmtMerge->rowCount();
-                        }
-
-                        if ($merged > 0) {
-                            $warnings[] = "{$merged} transaksi lama digabung ke {$consumerName}.";
-                        }
-                    }
-
                     $addBandage = 0;
                     $addIfaks   = 0;
                     $addPain    = 0;
@@ -691,32 +813,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     // ===============================
-                    // TOTAL HARI INI (DB)
+                    // TOTAL HARI INI (DETEKSI HANYA BERDASARKAN CITIZEN ID)
                     // ===============================
-                    $stmt = $pdo->prepare("
-                        SELECT 
-                            COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-                            COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-                            COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-                        FROM sales
-                        WHERE DATE(created_at) = :today
-                          AND (
-                              LOWER(consumer_name) = LOWER(:name)
-                              OR LOWER(REPLACE(TRIM(consumer_name), '  ', ' ')) = LOWER(:name)
-                          )
-                    ");
-                    $stmt->execute([
-                        ':name'  => $consumerName,
-                        ':today' => $todayDate,
-                    ]);
-                    $totals = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
-                        'total_bandage' => 0,
-                        'total_ifaks' => 0,
-                        'total_painkiller' => 0,
-                    ];
+                    if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
+                        $stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
+                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
+                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
+                            FROM sales s
+                            LEFT JOIN identity_master im ON im.id = s.identity_id
+                            WHERE DATE(s.created_at) = :today
+                              AND UPPER(TRIM(COALESCE(NULLIF(s.citizen_id, ''), im.citizen_id, ''))) = :citizen_id
+                        ");
+                    } elseif ($hasSalesCitizenCol) {
+                        $stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(SUM(qty_bandage),0)    AS total_bandage,
+                                COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
+                                COALESCE(SUM(qty_painkiller),0) AS total_painkiller
+                            FROM sales
+                            WHERE DATE(created_at) = :today
+                              AND UPPER(TRIM(COALESCE(citizen_id, ''))) = :citizen_id
+                        ");
+                    } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
+                        $stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
+                                COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
+                                COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
+                            FROM sales s
+                            INNER JOIN identity_master im ON im.id = s.identity_id
+                            WHERE DATE(s.created_at) = :today
+                              AND UPPER(TRIM(COALESCE(im.citizen_id, ''))) = :citizen_id
+                        ");
+                    } else {
+                        $stmt = null;
+                    }
+
+                    if ($stmt) {
+                        $stmt->execute([
+                            ':citizen_id' => $citizenId,
+                            ':today'      => $todayDate,
+                        ]);
+                        $totals = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
+                            'total_bandage' => 0,
+                            'total_ifaks' => 0,
+                            'total_painkiller' => 0,
+                        ];
+                    } else {
+                        $totals = [
+                            'total_bandage' => 0,
+                            'total_ifaks' => 0,
+                            'total_painkiller' => 0,
+                        ];
+                    }
 
                     // ===============================
-                    // VALIDASI 1 KONSUMEN = 1 TRANSAKSI / HARI (SERVER)
+                    // VALIDASI 1 CITIZEN ID = 1 TRANSAKSI / HARI (SERVER)
                     // ===============================
                     $totalToday =
                         (int)$totals['total_bandage'] +
@@ -724,7 +878,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         (int)$totals['total_painkiller'];
 
                     if ($totalToday > 0) {
-                        $errors[] = "Konsumen ini sudah melakukan transaksi hari ini.";
+                        $errors[] = "Citizen ID {$citizenId} sudah melakukan transaksi hari ini.";
                     }
 
                     $newBandage = $totals['total_bandage'] + $addBandage;
@@ -741,15 +895,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $overLimit = false;
 
                     if ($newBandage > $maxBandage) {
-                        $warnings[] = "{$consumerName} melebihi batas BANDAGE ({$newBandage}/{$maxBandage}).";
+                        $warnings[] = "{$consumerName} (Citizen ID: {$citizenId}) melebihi batas BANDAGE ({$newBandage}/{$maxBandage}).";
                         $overLimit = true;
                     }
                     if ($newIfaks > $maxIfaks) {
-                        $warnings[] = "{$consumerName} melebihi batas IFAKS ({$newIfaks}/{$maxIfaks}).";
+                        $warnings[] = "{$consumerName} (Citizen ID: {$citizenId}) melebihi batas IFAKS ({$newIfaks}/{$maxIfaks}).";
                         $overLimit = true;
                     }
                     if ($newPain > $maxPain) {
-                        $warnings[] = "{$consumerName} melebihi batas PAINKILLER ({$newPain}/{$maxPain}).";
+                        $warnings[] = "{$consumerName} (Citizen ID: {$citizenId}) melebihi batas PAINKILLER ({$newPain}/{$maxPain}).";
                         $overLimit = true;
                     }
 
@@ -804,38 +958,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $now    = date('Y-m-d H:i:s');
 
-                    $stmtInsert = $pdo->prepare("
-                        INSERT INTO sales
-                        (
-                            consumer_name,
-                            medic_name,
-                            medic_user_id,
-                            medic_jabatan,
-                            package_id,
-                            package_name,
-                            price,
-                            qty_bandage,
-                            qty_ifaks,
-                            qty_painkiller,
-                            created_at,
-                            tx_hash
-                        )
-                        VALUES
-                        (
-                            :cname,
-                            :mname,
-                            :muid,
-                            :mjab,
-                            :pid,
-                            :pname,
-                            :price,
-                            :qb,
-                            :qi,
-                            :qp,
-                            :created,
-                            :tx
-                        )
-                    ");
+                    $insertColumns = [
+                        'consumer_name',
+                        'medic_name',
+                        'medic_user_id',
+                        'medic_jabatan',
+                        'package_id',
+                        'package_name',
+                        'price',
+                        'qty_bandage',
+                        'qty_ifaks',
+                        'qty_painkiller',
+                        'created_at',
+                        'tx_hash',
+                    ];
+                    $insertPlaceholders = [
+                        ':cname',
+                        ':mname',
+                        ':muid',
+                        ':mjab',
+                        ':pid',
+                        ':pname',
+                        ':price',
+                        ':qb',
+                        ':qi',
+                        ':qp',
+                        ':created',
+                        ':tx',
+                    ];
+
+                    if ($hasSalesCitizenCol) {
+                        array_unshift($insertColumns, 'citizen_id');
+                        array_unshift($insertPlaceholders, ':citizen_id');
+                    }
+                    if ($hasSalesIdentityCol) {
+                        array_unshift($insertColumns, 'identity_id');
+                        array_unshift($insertPlaceholders, ':identity_id');
+                    }
+
+                    $stmtInsert = $pdo->prepare(
+                        "INSERT INTO sales (" . implode(', ', $insertColumns) . ") VALUES (" . implode(', ', $insertPlaceholders) . ")"
+                    );
 
                     try {
                         // ===============================
@@ -860,7 +1023,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                             $txHash = hash('sha256', $postedToken . '|custom');
 
-                            $stmtInsert->execute([
+                            $insertParams = [
                                 ':cname'   => $consumerName,
                                 ':mname'   => $medicName,
                                 ':muid'    => $userId,
@@ -873,14 +1036,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ':qp'      => $customPain,
                                 ':created' => $now,
                                 ':tx'      => $txHash,
-                            ]);
+                            ];
+                            if ($hasSalesCitizenCol) {
+                                $insertParams[':citizen_id'] = $citizenId;
+                            }
+                            if ($hasSalesIdentityCol) {
+                                $insertParams[':identity_id'] = $identityId;
+                            }
+
+                            $stmtInsert->execute($insertParams);
                         } else {
                             foreach ($selectedIds as $id) {
                                 $p = $packagesSelected[$id];
 
                                 $txHash = hash('sha256', $postedToken . '|' . $id);
 
-                                $stmtInsert->execute([
+                                $insertParams = [
                                     ':cname'   => $consumerName,
                                     ':mname'   => $medicName,
                                     ':muid'    => $userId,
@@ -893,7 +1064,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     ':qp'      => (int)$p['painkiller_qty'],
                                     ':created' => $now,
                                     ':tx'      => $txHash,
-                                ]);
+                                ];
+                                if ($hasSalesCitizenCol) {
+                                    $insertParams[':citizen_id'] = $citizenId;
+                                }
+                                if ($hasSalesIdentityCol) {
+                                    $insertParams[':identity_id'] = $identityId;
+                                }
+
+                                $stmtInsert->execute($insertParams);
                             }
                         }
 
@@ -922,8 +1101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($logTotalPain > 0) $itemsText[] = "{$logTotalPain} Painkiller";
 
                             $description = sprintf(
-                                'Transaksi: %s - %s (%s)',
+                                'Transaksi: %s [%s] - %s (%s)',
                                 $consumerName,
+                                $citizenId,
                                 implode(', ', $itemsText),
                                 dollar($logTotalPrice)
                             );
@@ -955,7 +1135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // ===============================
                         $_SESSION['last_tx_ts'] = time();
 
-                        $messages[] = "Transaksi {$consumerName} berhasil disimpan (" . count($selectedIds) . " paket).";
+                        $messages[] = "Transaksi {$consumerName} (Citizen ID: {$citizenId}) berhasil disimpan (" . count($selectedIds) . " paket).";
                         $clearFormNextLoad = true;
                     } catch (PDOException $e) {
                         if ($transactionStarted && $pdo->inTransaction()) {
@@ -1185,94 +1365,109 @@ if (!empty($onlineMedics) && !empty($_SESSION['user_rh']['id'])) {
     }
 }
 
-// Totals harian per konsumen untuk limit-check di JS
-$stmtDailyTotals = $pdo->prepare("
-    SELECT consumer_name,
-           COALESCE(SUM(qty_bandage),0)    AS total_bandage,
-           COALESCE(SUM(qty_ifaks),0)      AS total_ifaks,
-           COALESCE(SUM(qty_painkiller),0) AS total_painkiller
-    FROM sales
-    WHERE DATE(created_at) = :today
-    GROUP BY consumer_name
-");
-$stmtDailyTotals->execute([':today' => $todayDate]);
-$dailyTotalsRows = $stmtDailyTotals->fetchAll(PDO::FETCH_ASSOC);
-
+// Totals harian per Citizen ID untuk limit-check di JS (DETEKSI HANYA VIA CITIZEN ID)
 $dailyTotalsJS = [];
-foreach ($dailyTotalsRows as $row) {
-    $key = farmasiConsumerNameKey((string)$row['consumer_name']);
-    if ($key === '') {
-        continue;
-    }
-    if (!isset($dailyTotalsJS[$key])) {
-        $dailyTotalsJS[$key] = [
-            'bandage'    => 0,
-            'ifaks'      => 0,
-            'painkiller' => 0,
-        ];
-    }
-    $dailyTotalsJS[$key]['bandage'] += (int)$row['total_bandage'];
-    $dailyTotalsJS[$key]['ifaks'] += (int)$row['total_ifaks'];
-    $dailyTotalsJS[$key]['painkiller'] += (int)$row['total_painkiller'];
+$dailyDetailJS = [];
+
+if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
+    $cidExpr = "UPPER(TRIM(COALESCE(NULLIF(s.citizen_id, ''), im.citizen_id, '')))";
+    $joinSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
+} elseif ($hasSalesCitizenCol) {
+    $cidExpr = "UPPER(TRIM(COALESCE(s.citizen_id, '')))";
+    $joinSql = "";
+} elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
+    $cidExpr = "UPPER(TRIM(COALESCE(im.citizen_id, '')))";
+    $joinSql = "INNER JOIN identity_master im ON im.id = s.identity_id";
+} else {
+    $cidExpr = "''";
+    $joinSql = "";
 }
 
-// Detail transaksi harian per konsumen (untuk ditampilkan di warning JS)
-$stmtDailyDetail = $pdo->prepare("
-    SELECT consumer_name, medic_name, package_name, created_at,
-           qty_bandage, qty_ifaks, qty_painkiller
-    FROM sales
-    WHERE DATE(created_at) = :today
-    ORDER BY created_at ASC
-");
-$stmtDailyDetail->execute([':today' => $todayDate]);
-$detailRows = $stmtDailyDetail->fetchAll(PDO::FETCH_ASSOC);
+if ($cidExpr !== "''") {
+    $stmtDailyTotals = $pdo->prepare("
+        SELECT {$cidExpr} AS citizen_id,
+               COALESCE(SUM(s.qty_bandage),0)    AS total_bandage,
+               COALESCE(SUM(s.qty_ifaks),0)      AS total_ifaks,
+               COALESCE(SUM(s.qty_painkiller),0) AS total_painkiller
+        FROM sales s
+        {$joinSql}
+        WHERE DATE(s.created_at) = :today
+          AND {$cidExpr} <> ''
+        GROUP BY {$cidExpr}
+    ");
+    $stmtDailyTotals->execute([':today' => $todayDate]);
+    $dailyTotalsRows = $stmtDailyTotals->fetchAll(PDO::FETCH_ASSOC);
 
-$dailyDetailJS = [];
-$dailyDetailByNameJS = [];
-$todayConsumerNamesJS = [];
-foreach ($detailRows as $row) {
-    $key = farmasiConsumerNameKey((string)$row['consumer_name']);
-    if ($key === '') {
-        continue;
-    }
-    $displayName = trim((string)$row['consumer_name']);
-    if (!isset($dailyDetailJS[$key])) {
-        $dailyDetailJS[$key] = [];
-    }
-    $dailyDetailJS[$key][] = [
-        'consumer_name' => $displayName,
-        'medic'      => $row['medic_name'],
-        'package'    => $row['package_name'],
-        'time'       => formatTanggalID($row['created_at']),
-        'bandage'    => (int)$row['qty_bandage'],
-        'ifaks'      => (int)$row['qty_ifaks'],
-        'painkiller' => (int)$row['qty_painkiller'],
-    ];
-
-    if ($displayName !== '') {
-        if (!isset($dailyDetailByNameJS[$displayName])) {
-            $dailyDetailByNameJS[$displayName] = [];
+    foreach ($dailyTotalsRows as $row) {
+        $key = farmasiNormalizeCitizenId((string)($row['citizen_id'] ?? ''));
+        if ($key === '') {
+            continue;
         }
-        $dailyDetailByNameJS[$displayName][] = [
-            'consumer_name' => $displayName,
-            'medic'      => $row['medic_name'],
-            'package'    => $row['package_name'],
-            'time'       => formatTanggalID($row['created_at']),
-            'bandage'    => (int)$row['qty_bandage'],
-            'ifaks'      => (int)$row['qty_ifaks'],
-            'painkiller' => (int)$row['qty_painkiller'],
+        $dailyTotalsJS[$key] = [
+            'bandage'    => (int)$row['total_bandage'],
+            'ifaks'      => (int)$row['total_ifaks'],
+            'painkiller' => (int)$row['total_painkiller'],
         ];
-        $todayConsumerNamesJS[$displayName] = $displayName;
+    }
+
+    // Detail transaksi harian per Citizen ID (untuk ditampilkan di warning JS)
+    $stmtDailyDetail = $pdo->prepare("
+        SELECT {$cidExpr} AS citizen_id,
+               s.consumer_name, s.medic_name, s.package_name, s.created_at,
+               s.qty_bandage, s.qty_ifaks, s.qty_painkiller
+        FROM sales s
+        {$joinSql}
+        WHERE DATE(s.created_at) = :today
+          AND {$cidExpr} <> ''
+        ORDER BY s.created_at ASC
+    ");
+    $stmtDailyDetail->execute([':today' => $todayDate]);
+    $detailRows = $stmtDailyDetail->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($detailRows as $row) {
+        $key = farmasiNormalizeCitizenId((string)($row['citizen_id'] ?? ''));
+        if ($key === '') {
+            continue;
+        }
+        if (!isset($dailyDetailJS[$key])) {
+            $dailyDetailJS[$key] = [];
+        }
+        $dailyDetailJS[$key][] = [
+            'citizen_id'    => $key,
+            'consumer_name' => trim((string)$row['consumer_name']),
+            'medic'         => $row['medic_name'],
+            'package'       => $row['package_name'],
+            'time'          => formatTanggalID($row['created_at']),
+            'bandage'       => (int)$row['qty_bandage'],
+            'ifaks'         => (int)$row['qty_ifaks'],
+            'painkiller'    => (int)$row['qty_painkiller'],
+        ];
     }
 }
 
 // Ambil data transaksi sesuai filter tanggal.
 // Default: hanya transaksi milik medis aktif (session).
 // Jika ?show_all=1 → tampilkan semua medis.
+if ($hasSalesCitizenCol && $hasSalesIdentityCol && $hasIdentityMaster) {
+    $selectCitizen = "COALESCE(NULLIF(TRIM(s.citizen_id), ''), im.citizen_id) AS display_citizen_id";
+    $salesJoin = "LEFT JOIN identity_master im ON im.id = s.identity_id";
+} elseif ($hasSalesCitizenCol) {
+    $selectCitizen = "NULLIF(TRIM(s.citizen_id), '') AS display_citizen_id";
+    $salesJoin = "";
+} elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
+    $selectCitizen = "NULLIF(TRIM(im.citizen_id), '') AS display_citizen_id";
+    $salesJoin = "LEFT JOIN identity_master im ON im.id = s.identity_id";
+} else {
+    $selectCitizen = "NULL AS display_citizen_id";
+    $salesJoin = "";
+}
+
 $sqlSales = "
-    SELECT * FROM sales
-    WHERE created_at >= :start
-      AND created_at <  DATE_ADD(:end, INTERVAL 1 SECOND)
+    SELECT s.*, {$selectCitizen}
+    FROM sales s
+    {$salesJoin}
+    WHERE s.created_at >= :start
+      AND s.created_at <  DATE_ADD(:end, INTERVAL 1 SECOND)
 ";
 
 $paramsSales = [
@@ -1284,11 +1479,11 @@ $showAll = isset($_GET['show_all']) && $_GET['show_all'] === '1';
 
 // Kalau TIDAK show_all dan ada medis aktif → filter berdasarkan medic_name
 if (!$showAll && $medicName !== '') {
-    $sqlSales .= " AND medic_name = :mname";
+    $sqlSales .= " AND s.medic_name = :mname";
     $paramsSales[':mname'] = $medicName;
 }
 
-$sqlSales .= " ORDER BY created_at DESC";
+$sqlSales .= " ORDER BY s.created_at DESC";
 
 $stmtSales = $pdo->prepare($sqlSales);
 $stmtSales->execute($paramsSales);
@@ -1566,7 +1761,7 @@ include __DIR__ . '/../partials/sidebar.php';
                 <div id="fairnessNotice" class="notice-box notice-warning">
                 </div>
 
-                <!-- NOTICE KONSUMEN (LOKAL, BERDASARKAN INPUT NAMA) -->
+                <!-- NOTICE KONSUMEN (LOKAL, HANYA BERDASARKAN CITIZEN ID) -->
                 <div id="consumerNotice" class="notice-box notice-danger">
                 </div>
 
@@ -1580,27 +1775,44 @@ include __DIR__ . '/../partials/sidebar.php';
                 ?>
 
                 <form method="post" id="saleForm">
-                    <input type="hidden" name="auto_merge" id="auto_merge" value="0">
-                    <input type="hidden" name="merge_targets" id="merge_targets">
                     <input type="hidden" name="action" value="add_sale">
                     <input type="hidden" name="tx_token" value="<?= $_SESSION['tx_token'] ?>">
                     <!-- Tambahan: flag untuk override batas harian -->
                     <input type="hidden" name="force_overlimit" id="force_overlimit" value="0">
                     <div class="row-form-2">
                         <div class="col">
-                            <label>Nama Konsumen</label>
-                            <!-- <input type="text" name="consumer_name" list="consumer-list" required> -->
-                            <input type="text" name="consumer_name" id="consumerNameInput" list="consumer-list" required>
-                            <div id="similarConsumerBox" class="consumer-similar-box">
-                            </div>
-                            <datalist id="consumer-list">
-                                <?php foreach ($consumerNames as $cn): ?>
-                                    <option value="<?= htmlspecialchars($cn) ?>"></option>
+                            <label>Citizen ID Konsumen</label>
+                            <input type="text"
+                                name="citizen_id"
+                                id="citizenIdInput"
+                                list="citizen-list"
+                                placeholder="Contoh: RH39IQLC"
+                                class="uppercase"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                spellcheck="false"
+                                required>
+                            <datalist id="citizen-list">
+                                <?php foreach ($citizenConsumerMap as $cidOpt => $cnameOpt): ?>
+                                    <option value="<?= htmlspecialchars($cidOpt) ?>"><?= htmlspecialchars($cnameOpt !== '' ? ($cidOpt . ' - ' . $cnameOpt) : $cidOpt) ?></option>
                                 <?php endforeach; ?>
                             </datalist>
                             <small>
-                                Ketik nama, kalau sudah pernah beli akan muncul dan bisa diklik, mohon ketik nama sesuai KTP
+                                Deteksi batas pembelian harian hanya menggunakan <strong>Citizen ID</strong> (bukan nama).
                             </small>
+
+                            <div class="mt-3">
+                                <label>Nama Konsumen</label>
+                                <input type="text"
+                                    name="consumer_name"
+                                    id="consumerNameInput"
+                                    placeholder="Nama lengkap konsumen sesuai KTP"
+                                    autocomplete="off"
+                                    required>
+                                <small>
+                                    Terisi otomatis jika Citizen ID sudah pernah tercatat; nama yang sama tidak memblokir transaksi selama Citizen ID berbeda.
+                                </small>
+                            </div>
                         </div>
                         <div class="col">
                             <label>Pilihan Paket</label>
@@ -1614,33 +1826,6 @@ include __DIR__ . '/../partials/sidebar.php';
                                 <option value="custom">Paket Custom</option>
                             </select>
                             <small>Pilih paket combo atau gunakan Paket Custom untuk memilih item satu per satu.</small>
-                        </div>
-                    </div>
-
-                    <div id="consumerMergeModal" class="modal-overlay hidden">
-                        <div class="modal-box modal-shell max-w-2xl">
-                            <div class="modal-head px-5 py-4">
-                                <div class="modal-title inline-flex items-center gap-2">
-                                    <?= ems_icon('users', 'h-5 w-5') ?> <span>Konfirmasi Merge Nama</span>
-                                </div>
-                                <button type="button" id="closeConsumerMergeModal" class="btn-danger btn-compact">
-                                    <?= ems_icon('x-mark', 'h-4 w-4') ?> <span>Tutup</span>
-                                </button>
-                            </div>
-                            <div class="modal-content p-5">
-                                <p class="meta-text mb-3">
-                                    Sistem menemukan nama mirip yang bisa digabung ke nama terbaru. Hapus kandidat yang tidak boleh ikut berubah.
-                                </p>
-                                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 mb-4">
-                                    <div class="meta-text-xs">Nama terbaru yang akan dipakai</div>
-                                    <div id="mergeConsumerTargetName" class="text-base font-semibold text-slate-800">-</div>
-                                </div>
-                                <div id="mergeConsumerCandidateList" class="flex flex-wrap gap-2"></div>
-                                <div class="modal-actions mt-5">
-                                    <button type="button" id="cancelConsumerMergeBtn" class="btn-secondary">Batal</button>
-                                    <button type="button" id="confirmConsumerMergeBtn" class="btn-success">Lanjut Simpan</button>
-                                </div>
-                            </div>
                         </div>
                     </div>
 
@@ -2039,6 +2224,7 @@ include __DIR__ . '/../partials/sidebar.php';
                                             <input type="checkbox" id="selectAll">
                                         </th>
                                         <th>Waktu</th>
+                                        <th>Citizen ID</th>
                                         <th>Nama Konsumen</th>
                                         <th>Nama Medis</th>
                                         <th>Jabatan</th>
@@ -2052,7 +2238,7 @@ include __DIR__ . '/../partials/sidebar.php';
                                 </thead>
                                 <tfoot>
                                     <tr>
-                                        <th colspan="6" class="table-align-right">TOTAL</th>
+                                        <th colspan="7" class="table-align-right">TOTAL</th>
                                         <th></th>
                                         <th></th>
                                         <th></th>
@@ -2077,6 +2263,7 @@ include __DIR__ . '/../partials/sidebar.php';
                                             <td data-order="<?= strtotime($s['created_at']) ?>">
                                                 <?= formatTanggalID($s['created_at']) ?>
                                             </td>
+                                            <td><?= htmlspecialchars($s['display_citizen_id'] ?: '-') ?></td>
                                             <td><?= htmlspecialchars($s['consumer_name']) ?></td>
                                             <td><?= htmlspecialchars($s['medic_name']) ?></td>
                                             <td><?= htmlspecialchars($s['medic_jabatan']) ?></td>
@@ -2281,7 +2468,11 @@ include __DIR__ . '/../partials/sidebar.php';
             });
         }
 
-        const EXISTING_CONSUMERS = <?= json_encode($consumerNames, JSON_UNESCAPED_UNICODE); ?>;
+        function normalizeCitizenId(str) {
+            return String(str || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        }
+
+        const CITIZEN_CONSUMER_MAP = <?= json_encode($citizenConsumerMap, JSON_UNESCAPED_UNICODE); ?>;
         // Flag dari PHP: apakah form perlu dikosongkan setelah transaksi sukses?
         const SHOULD_CLEAR_FORM = <?= $shouldClearForm ? 'true' : 'false'; ?>;
         const PROFILE_INCOMPLETE = <?= $profileIncompleteForFarmasi ? 'true' : 'false'; ?>;
@@ -2299,20 +2490,16 @@ include __DIR__ . '/../partials/sidebar.php';
         // Data paket dari PHP untuk perhitungan realtime
         const PACKAGES = <?= json_encode($packagesById, JSON_UNESCAPED_UNICODE); ?>;
         const PRICE_PER_PCS = <?= json_encode($pricePerPcs, JSON_NUMERIC_CHECK); ?>;
-        // Total harian per konsumen dari PHP (key = nama kecil trim)
+        // Total harian per Citizen ID dari PHP (deteksi hanya berdasarkan Citizen ID)
         const DAILY_TOTALS = <?= json_encode($dailyTotalsJS, JSON_UNESCAPED_UNICODE); ?>;
         const DAILY_DETAIL = <?= json_encode($dailyDetailJS, JSON_UNESCAPED_UNICODE); ?>;
-        const DAILY_DETAIL_BY_NAME = <?= json_encode($dailyDetailByNameJS, JSON_UNESCAPED_UNICODE); ?>;
-        const TODAY_CONSUMER_NAMES = <?= json_encode(array_values($todayConsumerNamesJS), JSON_UNESCAPED_UNICODE); ?>;
         // Flag global: apakah pilihan saat ini menyebabkan melewati batas harian
         let IS_OVER_LIMIT = false;
         let PRIORITY_LOCK = false;
-        let LAST_CONSUMER_NAME = '';
+        let LAST_CITIZEN_ID = '';
+        let LAST_AUTOFILLED_NAME = '';
         let CONSUMER_LOCK = false;
         let NOTICE_STATE = 'NONE';
-        let ACTIVE_MERGE_CANDIDATES = [];
-        let ACTIVE_MERGE_SOURCE_NAME = '';
-        let ACTIVE_MERGE_ENABLED = false;
 
         const STORAGE_KEY = 'farmasi_ems_form';
         const DEFAULT_PACKAGE_MODE = 'combo';
@@ -2350,15 +2537,15 @@ include __DIR__ . '/../partials/sidebar.php';
             btnSubmit.classList.add('btn-disabled');
         }
 
-        function getBaseTotalsForConsumer(name) {
-            if (!name) {
+        function getBaseTotalsForCitizenId(citizenId) {
+            const key = normalizeCitizenId(citizenId);
+            if (!key) {
                 return {
                     bandage: 0,
                     ifaks: 0,
                     painkiller: 0
                 };
             }
-            const key = getConsumerIdentityKey(name);
             const data = DAILY_TOTALS[key];
             if (!data) {
                 return {
@@ -2375,6 +2562,7 @@ include __DIR__ . '/../partials/sidebar.php';
         }
 
         function saveFormState() {
+            const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
 
             function getValue(id) {
@@ -2382,6 +2570,7 @@ include __DIR__ . '/../partials/sidebar.php';
                 return el ? (el.value || '') : '';
             }
             const data = {
+                citizen_id: citizenInput ? normalizeCitizenId(citizenInput.value) : '',
                 consumer_name: consumerInput ? consumerInput.value : '',
                 pkg_main: getValue('pkg_main'),
                 pkg_bandage: getValue('pkg_bandage'),
@@ -2400,6 +2589,10 @@ include __DIR__ . '/../partials/sidebar.php';
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) return;
                 const data = JSON.parse(raw);
+                const citizenInput = document.getElementById('citizenIdInput');
+                if (citizenInput && data.citizen_id) {
+                    citizenInput.value = normalizeCitizenId(data.citizen_id);
+                }
                 const consumerInput = document.querySelector('input[name="consumer_name"]');
                 if (consumerInput && data.consumer_name) {
                     consumerInput.value = data.consumer_name;
@@ -2533,63 +2726,11 @@ include __DIR__ . '/../partials/sidebar.php';
         }
 
         function updateSimilarConsumerBox() {
-            const input = document.getElementById('consumerNameInput');
-            const box = document.getElementById('similarConsumerBox');
-
-            if (!input || !box) {
-                return;
-            }
-
-            const currentName = formatConsumerName(input.value || '');
-            const similar = findSimilarConsumers(currentName, EXISTING_CONSUMERS)
-                .filter(name => formatConsumerName(name) !== currentName)
-                .slice(0, 6);
-
-            if (!currentName || currentName.length < 3 || similar.length === 0) {
-                box.innerHTML = '';
-                ACTIVE_MERGE_CANDIDATES = [];
-                ACTIVE_MERGE_SOURCE_NAME = currentName;
-                ACTIVE_MERGE_ENABLED = false;
-                syncMergeHiddenFields();
-                return;
-            }
-
-            if (ACTIVE_MERGE_SOURCE_NAME !== currentName) {
-                ACTIVE_MERGE_SOURCE_NAME = currentName;
-                ACTIVE_MERGE_CANDIDATES = similar.slice();
-                ACTIVE_MERGE_ENABLED = false;
-            } else {
-                const currentSet = new Set(ACTIVE_MERGE_CANDIDATES);
-                ACTIVE_MERGE_CANDIDATES = similar.filter(function(name) {
-                    return currentSet.has(name);
-                });
-            }
-
-            syncMergeHiddenFields();
-
-            const chips = ACTIVE_MERGE_CANDIDATES.map(function(name) {
-                return `<span class="consumer-similar-chip inline-flex items-center gap-2" data-merge-candidate="${escapeHtml(name)}">
-                    <button type="button" class="btn-secondary btn-sm" data-consumer-name="${escapeHtml(name)}">${escapeHtml(name)}</button>
-                    <button type="button" class="btn-error btn-sm" data-remove-merge="${escapeHtml(name)}">x</button>
-                </span>`;
-            }).join('');
-
-            box.innerHTML =
-                `<div class="meta-text-xs mb-2">Nama mirip terdeteksi. Pilih yang ingin digabung ke nama terbaru ini. Klik <strong>x</strong> untuk mengecualikan nama yang terasa berbeda.</div>` +
-                `<div class="flex flex-wrap gap-2">${chips}</div>`;
+            // Dinonaktifkan: deteksi penjualan hanya berdasarkan Citizen ID, bukan nama.
         }
 
         function syncMergeHiddenFields() {
-            const autoMergeInput = document.getElementById('auto_merge');
-            const mergeTargetsInput = document.getElementById('merge_targets');
-            if (!autoMergeInput || !mergeTargetsInput) {
-                return;
-            }
-
-            autoMergeInput.value = ACTIVE_MERGE_ENABLED && ACTIVE_MERGE_CANDIDATES.length > 0 ? '1' : '0';
-            mergeTargetsInput.value = ACTIVE_MERGE_ENABLED && ACTIVE_MERGE_CANDIDATES.length > 0
-                ? JSON.stringify(ACTIVE_MERGE_CANDIDATES)
-                : '';
+            // Dinonaktifkan: tidak ada penggabungan berdasarkan nama.
         }
 
         function recalcTotals() {
@@ -2652,14 +2793,16 @@ include __DIR__ . '/../partials/sidebar.php';
                 bonusEl.textContent = formatDollar(bonus);
             }
 
-            // ===== Cek limit harian berdasarkan nama konsumen =====
+            // ===== Cek limit harian HANYA berdasarkan Citizen ID =====
+            const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
+            const cid = citizenInput ? normalizeCitizenId(citizenInput.value) : '';
             const cname = consumerInput ? consumerInput.value.trim() : '';
             const btnSubmit = document.getElementById('btnSubmit');
 
-            if (cname !== LAST_CONSUMER_NAME) {
+            if (cid !== LAST_CITIZEN_ID) {
                 clearConsumerNotice();
-                LAST_CONSUMER_NAME = cname;
+                LAST_CITIZEN_ID = cid;
             }
 
             if (btnSubmit) {
@@ -2670,28 +2813,14 @@ include __DIR__ . '/../partials/sidebar.php';
                 }
             }
 
-            let detail = [];
-            let alreadyBoughtToday = false;
-            let exactBoughtToday = false;
-            let similarTodayNames = [];
-
-            if (!cname || cname.length < 3) {
-                clearConsumerNotice(); // HANYA consumer
+            if (!cid) {
+                clearConsumerNotice();
                 IS_OVER_LIMIT = false;
                 return;
-            } else {
-                const key = getConsumerIdentityKey(cname);
-                detail = DAILY_DETAIL[key] || [];
-                exactBoughtToday = TODAY_CONSUMER_NAMES.some(function(name) {
-                    return normalizeName(name) === normalizeName(cname);
-                });
-                similarTodayNames = findSimilarConsumers(cname, TODAY_CONSUMER_NAMES)
-                    .filter(function(name) {
-                        return normalizeName(name) !== normalizeName(cname);
-                    })
-                    .slice(0, 6);
-                alreadyBoughtToday = exactBoughtToday || (ACTIVE_MERGE_ENABLED && similarTodayNames.length > 0);
             }
+
+            const detail = DAILY_DETAIL[cid] || [];
+            const exactBoughtToday = detail.length > 0;
 
             if (exactBoughtToday) {
                 IS_OVER_LIMIT = false;
@@ -2699,8 +2828,11 @@ include __DIR__ . '/../partials/sidebar.php';
 
                 let html = '';
 
-                html += '<strong>' + escapeHtml(cname) + '</strong> ';
-                html += 'sudah melakukan <strong>1 transaksi hari ini</strong>.<br>';
+                html += 'Citizen ID <strong>' + escapeHtml(cid) + '</strong>';
+                if (cname) {
+                    html += ' (' + escapeHtml(cname) + ')';
+                }
+                html += ' sudah melakukan <strong>1 transaksi hari ini</strong>.<br>';
                 html += 'Transaksi tambahan <strong>tidak diperbolehkan</strong>.<br><br>';
 
                 // ===============================
@@ -2715,7 +2847,8 @@ include __DIR__ . '/../partials/sidebar.php';
                     html += '<li class="notice-detail-item">' +
                         '<strong>' + escapeHtml(d.package || '-') + '</strong><br>' +
                         '<small>' +
-                        'Waktu: ' + escapeHtml(waktu) +
+                        'Konsumen: ' + escapeHtml(d.consumer_name || '-') +
+                        ' &nbsp;|&nbsp; Waktu: ' + escapeHtml(waktu) +
                         ' &nbsp;|&nbsp; Medis: ' + escapeHtml(d.medic || '-') +
                         '</small>' +
                         '</li>';
@@ -2727,7 +2860,7 @@ include __DIR__ . '/../partials/sidebar.php';
                 // INFO TAMBAHAN & ATURAN SISTEM
                 // ===============================
                 html += '<small class="notice-detail-help">';
-                html += 'Silakan konfirmasi ke konsumen bahwa pembelian telah dilakukan ';
+                html += 'Silakan konfirmasi ke konsumen bahwa pembelian dengan Citizen ID ini telah dilakukan ';
                 html += 'pada waktu dan petugas medis yang tercantum di atas.<br><br>';
 
                 // Hitung jam reset (00:00 besok)
@@ -2754,11 +2887,9 @@ include __DIR__ . '/../partials/sidebar.php';
                 html += '<strong>' + nextDateStr + '</strong>.<br><br>';
 
                 html += '<strong>Ketentuan Sistem:</strong><br>';
-                html += 'Perhitungan batas transaksi didasarkan pada ';
-                html += '<strong>tanggal kalender</strong>, ';
-                html += 'bukan durasi 24 jam sejak transaksi terakhir. ';
-                html += 'Transaksi setelah pergantian hari (pukul 00:00) ';
-                html += 'dianggap sebagai transaksi hari berikutnya.';
+                html += 'Deteksi batas transaksi harian didasarkan hanya pada ';
+                html += '<strong>Citizen ID</strong> dan <strong>tanggal kalender</strong>, ';
+                html += 'bukan nama konsumen atau durasi 24 jam sejak transaksi terakhir.';
                 html += '</small>';
 
                 // ===============================
@@ -2766,60 +2897,6 @@ include __DIR__ . '/../partials/sidebar.php';
                 // ===============================
                 showConsumerNotice(html);
                 return; // STOP: tidak lanjut ke proses lain
-            }
-
-            if (!exactBoughtToday && similarTodayNames.length > 0) {
-                IS_OVER_LIMIT = false;
-                CONSUMER_LOCK = false;
-
-                const selectedNames = ACTIVE_MERGE_ENABLED ? ACTIVE_MERGE_CANDIDATES.slice() : [];
-                const mergedDetail = selectedNames.flatMap(function(name) {
-                    return DAILY_DETAIL_BY_NAME[name] || [];
-                });
-
-                let html = '';
-                html += '<strong>' + escapeHtml(cname) + '</strong> memiliki nama yang mirip dengan transaksi hari ini.<br>';
-                html += 'Periksa dulu apakah nama di bawah ini adalah orang yang sama.<br><br>';
-
-                html += '<strong>Kandidat nama mirip:</strong>';
-                html += '<div class="flex flex-wrap gap-2 mt-2 mb-3">';
-                html += similarTodayNames.map(function(name) {
-                    const excluded = !ACTIVE_MERGE_CANDIDATES.includes(name);
-                    return '<span class="consumer-similar-chip inline-flex items-center gap-2 ' + (excluded ? 'opacity-60' : '') + '">' +
-                        '<span class="btn-secondary btn-sm">' + escapeHtml(name) + '</span>' +
-                        '<button type="button" class="btn-error btn-sm" data-notice-remove-merge="' + escapeHtml(name) + '">x</button>' +
-                        '</span>';
-                }).join('');
-                html += '</div>';
-
-                html += '<div class="flex flex-wrap gap-2 mb-3">';
-                html += '<button type="button" class="btn-primary btn-sm" data-enable-name-merge="1">Merge Nama</button>';
-                if (ACTIVE_MERGE_ENABLED) {
-                    html += '<button type="button" class="btn-secondary btn-sm" data-disable-name-merge="1">Jangan Merge</button>';
-                }
-                html += '</div>';
-
-                if (ACTIVE_MERGE_ENABLED) {
-                    html += '<strong>Mode merge aktif.</strong> Jika disimpan, nama yang dipilih akan diarahkan ke <strong>' + escapeHtml(cname) + '</strong>.<br><br>';
-
-                    if (mergedDetail.length > 0) {
-                        html += '<strong>Detail pembelian dari nama yang dipilih:</strong>';
-                        html += '<ul class="notice-detail-list">';
-                        mergedDetail.forEach(function(d) {
-                            html += '<li class="notice-detail-item">' +
-                                '<strong>' + escapeHtml(d.consumer_name || '-') + ' - ' + escapeHtml(d.package || '-') + '</strong><br>' +
-                                '<small>Waktu: ' + escapeHtml(d.time || '-') +
-                                ' &nbsp;|&nbsp; Medis: ' + escapeHtml(d.medic || '-') + '</small>' +
-                                '</li>';
-                        });
-                        html += '</ul>';
-                    }
-                } else {
-                    html += '<small class="notice-detail-help">Transaksi belum diblokir. Klik <strong>Merge Nama</strong> hanya jika nama mirip ini memang orang yang sama.</small>';
-                }
-
-                showConsumerNotice(html);
-                return;
             }
         }
 
@@ -2840,10 +2917,13 @@ include __DIR__ . '/../partials/sidebar.php';
         }
 
         function clearFormInputs() {
+            const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
             const btnSubmit = document.getElementById('btnSubmit');
 
+            if (citizenInput) citizenInput.value = '';
             if (consumerInput) consumerInput.value = '';
+            LAST_AUTOFILLED_NAME = '';
 
             ['pkg_main', 'pkg_bandage', 'pkg_ifaks', 'pkg_painkiller'].forEach(id => {
                 const el = document.getElementById(id);
@@ -2882,6 +2962,7 @@ include __DIR__ . '/../partials/sidebar.php';
         function handleSaveClick() {
             const btnSubmit = document.getElementById('btnSubmit');
             const form = document.getElementById('saleForm');
+            const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.getElementById('consumerNameInput');
 
             if (PROFILE_INCOMPLETE) {
@@ -2890,11 +2971,27 @@ include __DIR__ . '/../partials/sidebar.php';
                 return;
             }
 
-            const cname = formatConsumerName(consumerInput.value);
-            consumerInput.value = cname;
-            updateSimilarConsumerBox();
+            const cid = citizenInput ? normalizeCitizenId(citizenInput.value) : '';
+            if (citizenInput) {
+                citizenInput.value = cid;
+            }
+            if (!cid) {
+                alert('Citizen ID konsumen wajib diisi.');
+                if (citizenInput) citizenInput.focus();
+                return;
+            }
 
-            const baseTotals = getBaseTotalsForConsumer(cname);
+            const cname = formatConsumerName(consumerInput ? consumerInput.value : '');
+            if (consumerInput) {
+                consumerInput.value = cname;
+            }
+            if (!cname) {
+                alert('Nama konsumen wajib diisi.');
+                if (consumerInput) consumerInput.focus();
+                return;
+            }
+
+            const baseTotals = getBaseTotalsForCitizenId(cid);
             const hasPrevious = (baseTotals.bandage + baseTotals.ifaks + baseTotals.painkiller) > 0;
 
             const totalPriceDisplay = document.getElementById('totalPriceDisplay');
@@ -2936,13 +3033,12 @@ include __DIR__ . '/../partials/sidebar.php';
                 // Kasus: kalau disimpan, dia akan MELEBIHI batas harian
                 msg += "Orang ini telah mencapai atau akan melewati batas maksimal pembelian harian.\n\n";
 
-                if (cname) {
-                    msg += "Nama konsumen: " + cname + "\n\n" +
-                        "Total SEBELUM transaksi ini (data di database):\n" +
-                        "- Bandage   : " + baseTotals.bandage + "/" + MAX_BANDAGE + "\n" +
-                        "- IFAKS     : " + baseTotals.ifaks + "/" + MAX_IFAKS + "\n" +
-                        "- Painkiller: " + baseTotals.painkiller + "/" + MAX_PAINKILLER + "\n\n";
-                }
+                msg += "Citizen ID   : " + cid + "\n" +
+                    "Nama konsumen: " + cname + "\n\n" +
+                    "Total SEBELUM transaksi ini (data di database):\n" +
+                    "- Bandage   : " + baseTotals.bandage + "/" + MAX_BANDAGE + "\n" +
+                    "- IFAKS     : " + baseTotals.ifaks + "/" + MAX_IFAKS + "\n" +
+                    "- Painkiller: " + baseTotals.painkiller + "/" + MAX_PAINKILLER + "\n\n";
 
                 msg +=
                     "Yakin ingin TETAP memasukkan transaksi ini ke database " +
@@ -2963,24 +3059,16 @@ include __DIR__ . '/../partials/sidebar.php';
                 // Tidak melewati batas, tapi mungkin sudah pernah beli
                 msg += "Yakin ingin menyimpan transaksi ke database?\n\n";
 
-                if (cname) {
-                    msg += "Nama konsumen: " + cname + "\n\n";
+                msg += "Citizen ID   : " + cid + "\n" +
+                    "Nama konsumen: " + cname + "\n\n";
 
-                    if (ACTIVE_MERGE_ENABLED && ACTIVE_MERGE_CANDIDATES.length > 0) {
-                        msg +=
-                            "Nama yang akan digabung ke nama ini:\n- " +
-                            ACTIVE_MERGE_CANDIDATES.join("\n- ") +
-                            "\n\n";
-                    }
-
-                    if (hasPrevious) {
-                        msg +=
-                            "Catatan: orang ini sudah pernah melakukan pembelian hari ini.\n" +
-                            "Total SEBELUM transaksi ini (data di database):\n" +
-                            "- Bandage   : " + baseTotals.bandage + "/" + MAX_BANDAGE + "\n" +
-                            "- IFAKS     : " + baseTotals.ifaks + "/" + MAX_IFAKS + "\n" +
-                            "- Painkiller: " + baseTotals.painkiller + "/" + MAX_PAINKILLER + "\n\n";
-                    }
+                if (hasPrevious) {
+                    msg +=
+                        "Catatan: Citizen ID ini sudah pernah melakukan pembelian hari ini.\n" +
+                        "Total SEBELUM transaksi ini (data di database):\n" +
+                        "- Bandage   : " + baseTotals.bandage + "/" + MAX_BANDAGE + "\n" +
+                        "- IFAKS     : " + baseTotals.ifaks + "/" + MAX_IFAKS + "\n" +
+                        "- Painkiller: " + baseTotals.painkiller + "/" + MAX_PAINKILLER + "\n\n";
                 }
 
                 msg +=
@@ -3041,15 +3129,15 @@ include __DIR__ . '/../partials/sidebar.php';
             const rows = table.querySelectorAll('tbody tr');
             rows.forEach(function(row) {
                 const cells = row.cells;
-                if (!cells || cells.length < 11) return;
-                totalBandage += intVal(cells[6].textContent);
-                totalIfaks += intVal(cells[7].textContent);
-                totalPain += intVal(cells[8].textContent);
-                totalPrice += intVal(cells[9].textContent);
-                totalBonus += intVal(cells[10].textContent);
+                if (!cells || cells.length < 12) return;
+                totalBandage += intVal(cells[7].textContent);
+                totalIfaks += intVal(cells[8].textContent);
+                totalPain += intVal(cells[9].textContent);
+                totalPrice += intVal(cells[10].textContent);
+                totalBonus += intVal(cells[11].textContent);
             });
 
-            // Struktur footer: [TOTAL(colspan=6), bandage, ifaks, pain, price, bonus]
+            // Struktur footer: [TOTAL(colspan=7), bandage, ifaks, pain, price, bonus]
             tfootRow.cells[1].textContent = totalBandage;
             tfootRow.cells[2].textContent = totalIfaks;
             tfootRow.cells[3].textContent = totalPain;
@@ -3160,78 +3248,35 @@ include __DIR__ . '/../partials/sidebar.php';
                     el.addEventListener('change', onPackageChange);
                 }
             });
-            // Listener nama konsumen → cek limit + save state
+            // Listener Citizen ID → auto-fill nama jika ada + cek limit + save state
+            const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
-            if (consumerInput) {
+            if (citizenInput) {
                 ['input', 'change', 'blur'].forEach(function(evt) {
-                    consumerInput.addEventListener(evt, function() {
+                    citizenInput.addEventListener(evt, function() {
+                        const normalized = normalizeCitizenId(this.value);
+                        if (this.value !== normalized) {
+                            this.value = normalized;
+                        }
+                        if (consumerInput && normalized && CITIZEN_CONSUMER_MAP[normalized]) {
+                            const mappedName = CITIZEN_CONSUMER_MAP[normalized];
+                            if (!consumerInput.value.trim() || consumerInput.value.trim() === LAST_AUTOFILLED_NAME) {
+                                consumerInput.value = mappedName;
+                                LAST_AUTOFILLED_NAME = mappedName;
+                            }
+                        }
                         saveFormState();
-                        updateSimilarConsumerBox();
                         recalcTotals();
                     });
                 });
             }
 
-            const similarConsumerBox = document.getElementById('similarConsumerBox');
-            if (similarConsumerBox) {
-                similarConsumerBox.addEventListener('click', function(event) {
-                    const removeBtn = event.target.closest('[data-remove-merge]');
-                    if (removeBtn) {
-                        const nameToRemove = removeBtn.getAttribute('data-remove-merge') || '';
-                        ACTIVE_MERGE_CANDIDATES = ACTIVE_MERGE_CANDIDATES.filter(function(name) {
-                            return name !== nameToRemove;
-                        });
-                        syncMergeHiddenFields();
-                        updateSimilarConsumerBox();
+            if (consumerInput) {
+                ['input', 'change', 'blur'].forEach(function(evt) {
+                    consumerInput.addEventListener(evt, function() {
+                        saveFormState();
                         recalcTotals();
-                        return;
-                    }
-
-                    const btn = event.target.closest('[data-consumer-name]');
-                    if (!btn) return;
-
-                    const consumerInput = document.getElementById('consumerNameInput');
-                    if (!consumerInput) return;
-
-                    consumerInput.value = formatConsumerName(btn.getAttribute('data-consumer-name') || '');
-                    ACTIVE_MERGE_CANDIDATES = [];
-                    ACTIVE_MERGE_ENABLED = false;
-                    saveFormState();
-                    syncMergeHiddenFields();
-                    updateSimilarConsumerBox();
-                    recalcTotals();
-                });
-            }
-
-            const consumerNotice = document.getElementById('consumerNotice');
-            if (consumerNotice) {
-                consumerNotice.addEventListener('click', function(event) {
-                    const removeBtn = event.target.closest('[data-notice-remove-merge]');
-                    if (removeBtn) {
-                        const nameToRemove = removeBtn.getAttribute('data-notice-remove-merge') || '';
-                        ACTIVE_MERGE_CANDIDATES = ACTIVE_MERGE_CANDIDATES.filter(function(name) {
-                            return name !== nameToRemove;
-                        });
-                        syncMergeHiddenFields();
-                        updateSimilarConsumerBox();
-                        recalcTotals();
-                        return;
-                    }
-
-                    const enableBtn = event.target.closest('[data-enable-name-merge]');
-                    if (enableBtn) {
-                        ACTIVE_MERGE_ENABLED = true;
-                        syncMergeHiddenFields();
-                        recalcTotals();
-                        return;
-                    }
-
-                    const disableBtn = event.target.closest('[data-disable-name-merge]');
-                    if (disableBtn) {
-                        ACTIVE_MERGE_ENABLED = false;
-                        syncMergeHiddenFields();
-                        recalcTotals();
-                    }
+                    });
                 });
             }
 
@@ -3289,37 +3334,37 @@ include __DIR__ . '/../partials/sidebar.php';
                                 0;
                         }
 
-                        let totalBandage = api.column(6, {
+                        let totalBandage = api.column(7, {
                                 search: 'applied'
                             }).data()
                             .reduce((a, b) => intVal(a) + intVal(b), 0);
 
-                        let totalIfaks = api.column(7, {
+                        let totalIfaks = api.column(8, {
                                 search: 'applied'
                             }).data()
                             .reduce((a, b) => intVal(a) + intVal(b), 0);
 
-                        let totalPain = api.column(8, {
+                        let totalPain = api.column(9, {
                                 search: 'applied'
                             }).data()
                             .reduce((a, b) => intVal(a) + intVal(b), 0);
 
-                        let totalPrice = api.column(9, {
+                        let totalPrice = api.column(10, {
                                 search: 'applied'
                             }).data()
                             .reduce((a, b) => intVal(a) + intVal(b), 0);
 
-                        let totalBonus = api.column(10, {
+                        let totalBonus = api.column(11, {
                                 search: 'applied'
                             }).data()
                             .reduce((a, b) => intVal(a) + intVal(b), 0);
 
                         // ⬇️ INI KUNCI UTAMANYA
-                        jQuery(api.column(6).footer()).html(totalBandage);
-                        jQuery(api.column(7).footer()).html(totalIfaks);
-                        jQuery(api.column(8).footer()).html(totalPain);
-                        jQuery(api.column(9).footer()).html(formatDollar(totalPrice));
-                        jQuery(api.column(10).footer()).html(formatDollar(totalBonus));
+                        jQuery(api.column(7).footer()).html(totalBandage);
+                        jQuery(api.column(8).footer()).html(totalIfaks);
+                        jQuery(api.column(9).footer()).html(totalPain);
+                        jQuery(api.column(10).footer()).html(formatDollar(totalPrice));
+                        jQuery(api.column(11).footer()).html(formatDollar(totalBonus));
                     }
                 });
             } else {

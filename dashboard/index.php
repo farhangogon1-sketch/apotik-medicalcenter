@@ -162,9 +162,9 @@ require_once __DIR__ . ($isTrainee ? '/dashboard_data_medis.php' : '/dashboard_d
     <div class="dashboard-grid">
         <?php foreach ($dashboard['weekly_winner'] as $week => $data): ?>
             <div class="card">
-                <strong><?= strtoupper($week) ?></strong><br>
-                <?= htmlspecialchars($data['medic']) ?><br>
-                <small>Rp <?= number_format($data['bonus_40']) ?></small>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.04em;color:#38bdf8;margin-bottom:4px;"><?= strtoupper($week) ?></div>
+                <div style="font-size:15px;font-weight:700;color:#ffffff;margin-bottom:4px;line-height:1.35;"><?= htmlspecialchars($data['medic']) ?></div>
+                <small style="margin-top:0;">Rp <?= number_format($data['bonus_40']) ?></small>
             </div>
         <?php endforeach; ?>
     </div>
@@ -218,11 +218,18 @@ require_once __DIR__ . ($isTrainee ? '/dashboard_data_medis.php' : '/dashboard_d
                     x: {
                         grid: {
                             display: false
+                        },
+                        ticks: {
+                            color: '#bae6fd'
                         }
                     },
                     y: {
                         beginAtZero: true,
+                        grid: {
+                            color: 'rgba(56, 189, 248, 0.15)'
+                        },
                         ticks: {
+                            color: '#bae6fd',
                             callback: function(value) {
                                 return 'Rp ' + value.toLocaleString('id-ID');
                             }

@@ -101,8 +101,8 @@ window.addEventListener('resize', function() {
 	                            font-size:18px;
 	                            z-index:99999">
 	                            <div>
-	                                <p>Akun Anda login di device lain</p>
-	                                <p>Anda akan logout...</p>
+	                                <p>Sesi Anda telah berakhir</p>
+	                                <p>Anda akan diarahkan ke halaman login...</p>
 	                            </div>
 	                        </div>`;
 		                    setTimeout(() => {

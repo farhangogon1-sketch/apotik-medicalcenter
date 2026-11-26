@@ -47,33 +47,57 @@ $paramsRange = [
     ':end'   => dt($rangeEnd)
 ];
 
+$hasSalesCitizenCol = false;
+$hasIdentityMaster = false;
+try {
+    $stmtCol = $pdo->query("SHOW COLUMNS FROM sales LIKE 'citizen_id'");
+    $hasSalesCitizenCol = (bool)($stmtCol && $stmtCol->fetch(PDO::FETCH_ASSOC));
+    $stmtTbl = $pdo->query("SHOW TABLES LIKE 'identity_master'");
+    $hasIdentityMaster = (bool)($stmtTbl && $stmtTbl->fetchColumn());
+} catch (Throwable $e) {
+    $hasSalesCitizenCol = false;
+    $hasIdentityMaster = false;
+}
+
+if ($hasSalesCitizenCol && $hasIdentityMaster) {
+    $consumerDistinctExpr = "COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(s.citizen_id)), ''), NULLIF(UPPER(TRIM(im.citizen_id)), ''), TRIM(UPPER(s.consumer_name))))";
+    $consumerJoinSql = "LEFT JOIN identity_master im ON im.id = s.identity_id";
+} elseif ($hasSalesCitizenCol) {
+    $consumerDistinctExpr = "COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(s.citizen_id)), ''), TRIM(UPPER(s.consumer_name))))";
+    $consumerJoinSql = "";
+} else {
+    $consumerDistinctExpr = "COUNT(DISTINCT TRIM(UPPER(s.consumer_name)))";
+    $consumerJoinSql = "";
+}
+
 // =====================================================
 // STATISTIC CARDS (FARMASI + ITEM + PAKET)
 // =====================================================
 $statFarmasi = fetchOne($pdo, "
     SELECT
-        COUNT(DISTINCT medic_name) AS total_medic,
-        COUNT(DISTINCT TRIM(UPPER(consumer_name))) AS total_consumer,
-        COUNT(id) AS total_transaksi,
+        COUNT(DISTINCT s.medic_name) AS total_medic,
+        {$consumerDistinctExpr} AS total_consumer,
+        COUNT(s.id) AS total_transaksi,
 
         -- Total item
-        SUM(qty_bandage + qty_ifaks + qty_painkiller) AS total_item,
+        SUM(s.qty_bandage + s.qty_ifaks + s.qty_painkiller) AS total_item,
 
         -- Total per item
-        SUM(qty_bandage)    AS total_bandage,
-        SUM(qty_painkiller) AS total_painkiller,
-        SUM(qty_ifaks)      AS total_ifaks,
+        SUM(s.qty_bandage)    AS total_bandage,
+        SUM(s.qty_painkiller) AS total_painkiller,
+        SUM(s.qty_ifaks)      AS total_ifaks,
 
         -- Total paket terjual
-        SUM(package_name = 'Paket A') AS total_paket_a,
-        SUM(package_name = 'Paket B') AS total_paket_b,
+        SUM(s.package_name = 'Paket A') AS total_paket_a,
+        SUM(s.package_name = 'Paket B') AS total_paket_b,
 
         -- Keuangan
-        SUM(price) AS total_income,
-        SUM(price * 0.4) AS total_bonus,
-        SUM(price * 0.6) AS company_profit
-    FROM sales
-    WHERE created_at BETWEEN :start AND :end
+        SUM(s.price) AS total_income,
+        SUM(s.price * 0.4) AS total_bonus,
+        SUM(s.price * 0.6) AS company_profit
+    FROM sales s
+    {$consumerJoinSql}
+    WHERE s.created_at BETWEEN :start AND :end
 ", $paramsRange);
 
 // =====================================================
