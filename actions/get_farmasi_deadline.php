@@ -1,14 +1,14 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
+$userId = $_SESSION['user_rh']['id'] ?? 0;
+ems_release_session_lock();
 
 require __DIR__ . '/../config/database.php';
 
 header('Content-Type: application/json');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-$userId = $_SESSION['user_rh']['id'] ?? 0;
 if (!$userId) {
     echo json_encode([
         'active' => false

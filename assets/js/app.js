@@ -275,8 +275,16 @@ document.addEventListener("DOMContentLoaded", () => {
    HEARTBEAT — UPDATE LAST ACTIVITY
    ========================================= */
 setInterval(() => {
+  if (document.hidden || window.__emsIsUnloading) return;
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  if (controller && window.__emsActiveControllers) window.__emsActiveControllers.add(controller);
   fetch("/actions/ping_farmasi_activity.php", {
     method: "POST",
     credentials: "same-origin",
-  }).catch(() => {});
+    signal: controller ? controller.signal : undefined,
+  })
+    .catch(() => {})
+    .finally(() => {
+      if (controller && window.__emsActiveControllers) window.__emsActiveControllers.delete(controller);
+    });
 }, 30000); // tiap 30 detik

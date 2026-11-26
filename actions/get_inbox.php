@@ -1,10 +1,13 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
+$user = $_SESSION['user_rh'] ?? null;
+ems_release_session_lock();
+
 require_once __DIR__ . '/../config/database.php';
 
 header('Content-Type: application/json');
 
-$user = $_SESSION['user_rh'] ?? null;
 if (!$user) {
     echo json_encode([
         'unread' => 0,

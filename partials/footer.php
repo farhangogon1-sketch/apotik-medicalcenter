@@ -1,4 +1,9 @@
-<?php require_once __DIR__ . '/../config/helpers.php'; ?>
+<?php
+require_once __DIR__ . '/../config/helpers.php';
+if (function_exists('ems_release_session_lock')) {
+    ems_release_session_lock();
+}
+?>
 </main>
 
 </div>
@@ -33,9 +38,10 @@ window.addEventListener('resize', function() {
             let pauseUntil = 0;
 
 	        async function safeFetchJSON(url, options = {}, timeoutMs = 6000) {
-	            if (navigator.onLine === false) return null;
+	            if (navigator.onLine === false || window.__emsIsUnloading) return null;
 
 	            const controller = new AbortController();
+                if (window.__emsActiveControllers) window.__emsActiveControllers.add(controller);
 	            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
 	            try {
@@ -51,6 +57,7 @@ window.addEventListener('resize', function() {
 	                return null;
 	            } finally {
 	                clearTimeout(timeoutId);
+                    if (window.__emsActiveControllers) window.__emsActiveControllers.delete(controller);
 	            }
 	        }
 
@@ -117,7 +124,14 @@ window.addEventListener('resize', function() {
 	            }
 	        }
 
-	        runOnce();
+	        schedule(2500); // tunda pemeriksaan sesi awal agar tidak menyaingi pemuatan halaman
+	        document.addEventListener('click', (e) => {
+                const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!link || link.target === '_blank') return;
+                const href = link.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+                if (window.emsAbortAllPolling) window.emsAbortAllPolling();
+            }, true);
 	        document.addEventListener('visibilitychange', () => {
 	            if (!document.hidden) {
                     const pauseRemaining = Math.max(0, pauseUntil - Date.now());

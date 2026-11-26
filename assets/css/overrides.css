@@ -246,9 +246,9 @@ section.content {
 .stat-card,
 .request-card,
 .request-approval-card {
-  background: linear-gradient(135deg, rgba(7, 89, 133, 0.85) 0%, rgba(14, 116, 178, 0.78) 100%) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  background: linear-gradient(135deg, rgba(7, 89, 133, 0.92) 0%, rgba(14, 116, 178, 0.88) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(56, 189, 248, 0.45) !important;
   border-radius: 18px !important;
   box-shadow: 0 10px 30px rgba(3, 105, 161, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
@@ -354,9 +354,9 @@ section.content {
   -webkit-overflow-scrolling: touch;
   border: 1px solid rgba(56, 189, 248, 0.5) !important;
   border-radius: 16px !important;
-  background: rgba(3, 105, 161, 0.45) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
+  background: rgba(3, 105, 161, 0.62) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: 0 8px 30px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
   margin-top: 12px;
   margin-bottom: 16px;
@@ -1101,7 +1101,7 @@ small,
   border-radius: 16px !important;
   padding: 14px 18px !important;
   margin-bottom: 18px !important;
-  backdrop-filter: blur(10px) !important;
+  backdrop-filter: none !important;
 }
 
 .filter-group {
@@ -1254,16 +1254,16 @@ small,
    ========================================================= */
 .modal-overlay,
 .inbox-modal-overlay {
-  background: rgba(11, 19, 41, 0.75) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  background: rgba(11, 19, 41, 0.82) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .modal-box,
 .inbox-modal-box {
-  background: rgba(12, 74, 110, 0.96) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  background: rgba(12, 74, 110, 0.98) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(14, 165, 233, 0.45) !important;
   border-radius: 24px !important;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;

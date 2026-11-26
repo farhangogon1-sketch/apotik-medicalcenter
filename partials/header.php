@@ -72,10 +72,20 @@ if ($userId) {
 </head>
 
 <body x-data>
-    <audio id="inboxSound" preload="auto">
+    <audio id="inboxSound" preload="none">
         <source src="<?= htmlspecialchars(ems_asset('/assets/sound/notification.mp3'), ENT_QUOTES, 'UTF-8') ?>" type="audio/mpeg">
     </audio>
     <script>
+        window.__emsActiveControllers = window.__emsActiveControllers || new Set();
+        window.emsAbortAllPolling = window.emsAbortAllPolling || function() {
+            window.__emsIsUnloading = true;
+            window.__emsActiveControllers.forEach(function(ctrl) {
+                try { ctrl.abort(); } catch (e) {}
+            });
+            window.__emsActiveControllers.clear();
+        };
+        window.addEventListener('pagehide', window.emsAbortAllPolling);
+        window.addEventListener('beforeunload', window.emsAbortAllPolling);
         window.EMS_BASE_URL = <?= json_encode(ems_base_path(), JSON_UNESCAPED_SLASHES) ?>;
         window.emsUrl = window.emsUrl || function(path) {
             const normalized = '/' + String(path || '').replace(/^\/+/, '');
@@ -318,9 +328,10 @@ if ($userId) {
             // CEK NOTIF + DEADLINE NYATA
             // =========================
             async function safeFetchJSON(url, options = {}, timeoutMs = 6000) {
-                if (navigator.onLine === false) return null;
+                if (navigator.onLine === false || window.__emsIsUnloading) return null;
 
                 const controller = new AbortController();
+                if (window.__emsActiveControllers) window.__emsActiveControllers.add(controller);
                 const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
                 try {
@@ -337,6 +348,7 @@ if ($userId) {
                     return null;
                 } finally {
                     clearTimeout(timeoutId);
+                    if (window.__emsActiveControllers) window.__emsActiveControllers.delete(controller);
                 }
             }
 
@@ -431,7 +443,7 @@ if ($userId) {
             }
 
             document.addEventListener('DOMContentLoaded', () => {
-                runFarmasiNotifOnce();
+                scheduleFarmasiNotif(1200);
             });
 
             document.addEventListener('visibilitychange', () => {
@@ -771,7 +783,7 @@ if ($userId) {
                     }
                 };
 
-                runOnce(); // langsung sekali saat load
+                schedule(1500); // tunda polling awal agar navigasi & render halaman diprioritaskan
 
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) {
@@ -808,19 +820,22 @@ if ($userId) {
             const PUSH_PUBLIC_KEY = '<?= htmlspecialchars($pushConfig['public_key']) ?>';
         </script>
 
-        <script src="<?= htmlspecialchars(ems_url('/public/push-subscribe.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+        <script src="<?= htmlspecialchars(ems_url('/public/push-subscribe.js'), ENT_QUOTES, 'UTF-8') ?>" defer></script>
 
         <script>
             document.addEventListener("DOMContentLoaded", async () => {
-                if (!("serviceWorker" in navigator)) return;
+                if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+                if (window.self !== window.top) return;
 
-                const reg = await navigator.serviceWorker.ready;
-                const sub = await reg.pushManager.getSubscription();
+                try {
+                    const reg = await navigator.serviceWorker.ready;
+                    const sub = await reg.pushManager.getSubscription();
 
-                if (sub) {
-                    const indicator = document.querySelector('.notif-indicator');
-                    if (indicator) indicator.classList.remove('hidden');
-                }
+                    if (sub) {
+                        const indicator = document.querySelector('.notif-indicator');
+                        if (indicator) indicator.classList.remove('hidden');
+                    }
+                } catch (e) {}
             });
 
             document.addEventListener('DOMContentLoaded', () => {

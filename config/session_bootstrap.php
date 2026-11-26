@@ -161,3 +161,12 @@ if (!function_exists('ems_clear_remember_cookie')) {
         ]);
     }
 }
+
+if (!function_exists('ems_release_session_lock')) {
+    function ems_release_session_lock(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+}

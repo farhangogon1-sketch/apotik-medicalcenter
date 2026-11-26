@@ -1,10 +1,13 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
+$userId = (int)($_SESSION['user_rh']['id'] ?? 0);
+ems_release_session_lock();
+
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
 
 try {
-    $userId = (int)($_SESSION['user_rh']['id'] ?? 0);
     $threshold = 10;
 
     if ($userId <= 0) {

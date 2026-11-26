@@ -336,6 +336,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
                 ORDER BY id DESC
+                LIMIT 300
             ")->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($rows as $r) {
@@ -362,6 +363,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE (s.citizen_id IS NOT NULL AND TRIM(s.citizen_id) <> '')
                    OR (im.citizen_id IS NOT NULL AND TRIM(im.citizen_id) <> '')
                 ORDER BY s.id DESC
+                LIMIT 300
             ";
         } elseif ($hasSalesCitizenCol) {
             $sql = "
@@ -370,6 +372,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE citizen_id IS NOT NULL
                   AND TRIM(citizen_id) <> ''
                 ORDER BY id DESC
+                LIMIT 300
             ";
         } elseif ($hasSalesIdentityCol && $hasIdentityMaster) {
             $sql = "
@@ -379,6 +382,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
                 WHERE im.citizen_id IS NOT NULL
                   AND TRIM(im.citizen_id) <> ''
                 ORDER BY s.id DESC
+                LIMIT 300
             ";
         } else {
             $sql = '';
@@ -412,6 +416,7 @@ function fetchCitizenConsumerMap(PDO $pdo, bool $hasSalesCitizenCol, bool $hasSa
               AND full_name IS NOT NULL
               AND TRIM(full_name) <> ''
             ORDER BY id DESC
+            LIMIT 300
         ")->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as $r) {
             $cid = farmasiNormalizeCitizenId((string)($r['citizen_id'] ?? ''));
