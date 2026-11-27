@@ -113,8 +113,9 @@ if (!function_exists('ems_start_session')) {
         if (session_status() === PHP_SESSION_NONE) {
             $isHttps = ems_is_https();
             if (!headers_sent()) {
+                @ini_set('session.gc_maxlifetime', '604800');
                 session_set_cookie_params([
-                    'lifetime' => 0,
+                    'lifetime' => 604800,
                     'path'     => '/',
                     'domain'   => '',
                     'secure'   => $isHttps,

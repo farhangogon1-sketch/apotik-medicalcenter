@@ -96,7 +96,7 @@ window.addEventListener('resize', function() {
 	                failCount = 0;
                     pauseUntil = 0;
 
-	                if (!data.valid) {
+	                if (data && data.valid === false) {
 	                    document.body.innerHTML = `
 	                        <div style="
 	                            position:fixed;inset:0;
