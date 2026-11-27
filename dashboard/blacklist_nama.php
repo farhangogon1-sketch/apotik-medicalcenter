@@ -165,7 +165,7 @@ include __DIR__ . '/../partials/sidebar.php';
                     </span>
                     Blacklist Nama
                 </h1>
-                <p class="page-subtitle" style="margin: 6px 0 0; color: #bae6fd; font-size: 0.9rem;">
+                <p class="page-subtitle" style="margin: 6px 0 0; color: #fef9c3; font-size: 0.9rem;">
                     Daftar nama konsumen yang diblacklist dan diblokir dari transaksi layanan apotik / farmasi.
                 </p>
             </div>
@@ -208,8 +208,8 @@ include __DIR__ . '/../partials/sidebar.php';
                         Reset
                     </a>
                 <?php endif; ?>
-                <div style="margin-left: auto; color: #bae6fd; font-size: 0.85rem;">
-                    Total Terdata: <strong style="color: #fca5a5;"><?= number_format($totalBlacklist, 0, ',', '.') ?></strong> orang
+                <div style="margin-left: auto; color: #fef9c3; font-size: 0.85rem;">
+                    Total Terdata: <strong style="color: #fde047;"><?= number_format($totalBlacklist, 0, ',', '.') ?></strong> orang
                 </div>
             </form>
         </div>
@@ -231,15 +231,15 @@ include __DIR__ . '/../partials/sidebar.php';
                     <tbody>
                         <?php if (empty($blacklists)): ?>
                             <tr>
-                                <td colspan="6" style="padding: 36px 16px; text-align: center; color: #cbd5e1;">
+                                <td colspan="6" style="padding: 36px 16px; text-align: center; color: #d1fae5;">
                                     <div style="font-size: 1.05rem; font-weight: 600; color: #ffffff; margin-bottom: 4px;">Tidak ada data blacklist</div>
-                                    <small style="color: #bae6fd;">Nama konsumen yang diblacklist akan ditampilkan di sini.</small>
+                                    <small style="color: #fef9c3;">Nama konsumen yang diblacklist akan ditampilkan di sini.</small>
                                 </td>
                             </tr>
                         <?php else: ?>
                             <?php foreach ($blacklists as $idx => $b): ?>
                                 <tr>
-                                    <td style="color: #cbd5e1; font-size: 0.9rem;"><?= $idx + 1 ?></td>
+                                    <td style="color: #d1fae5; font-size: 0.9rem;"><?= $idx + 1 ?></td>
                                     <td style="font-size: 0.95rem;">
                                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                             <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444;"></span>
@@ -250,10 +250,10 @@ include __DIR__ . '/../partials/sidebar.php';
                                     <td style="color: #f8fafc; font-size: 0.9rem;">
                                         <?= htmlspecialchars($b['alasan'] ?: '-') ?>
                                     </td>
-                                    <td style="color: #bae6fd; font-size: 0.85rem;">
+                                    <td style="color: #fef9c3; font-size: 0.85rem;">
                                         <?= htmlspecialchars($b['created_by'] ?: '-') ?>
                                     </td>
-                                    <td style="color: #bae6fd; font-size: 0.85rem;">
+                                    <td style="color: #d1fae5; font-size: 0.85rem;">
                                         <?= formatTanggalID($b['created_at']) ?>
                                     </td>
                                     <td style="text-align: center;">

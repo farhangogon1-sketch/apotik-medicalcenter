@@ -211,7 +211,7 @@ include __DIR__ . '/../partials/sidebar.php';
     margin-bottom: 20px;
 }
 .perm-note {
-    color: rgba(186, 230, 253, 0.85);
+    color: #fef08a;
     font-size: 0.82rem;
     margin-top: 2px;
 }
@@ -222,7 +222,7 @@ include __DIR__ . '/../partials/sidebar.php';
 .perm-checkbox {
     width: 18px;
     height: 18px;
-    accent-color: #0ea5e9;
+    accent-color: #16a34a;
     cursor: pointer;
 }
 .perm-footer {
@@ -233,7 +233,7 @@ include __DIR__ . '/../partials/sidebar.php';
     gap: 12px;
     margin-top: 14px;
     padding-top: 14px;
-    border-top: 1px solid rgba(56, 189, 248, 0.22);
+    border-top: 1px solid rgba(250, 204, 21, 0.28);
 }
 .perm-footer-actions {
     display: flex;

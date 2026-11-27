@@ -2063,10 +2063,10 @@ include __DIR__ . '/../partials/sidebar.php';
                                     z-index: 60;
                                     max-height: 240px;
                                     overflow-y: auto;
-                                    background: #0c192c;
-                                    border: 1px solid rgba(56, 189, 248, 0.35);
+                                    background: #041f14;
+                                    border: 1px solid rgba(250, 204, 21, 0.42);
                                     border-radius: 10px;
-                                    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.65);
+                                    box-shadow: 0 14px 30px rgba(2, 18, 10, 0.7);
                                     padding: 4px;
                                 }
                                 .citizen-suggest-dropdown.hidden {
@@ -2083,23 +2083,23 @@ include __DIR__ . '/../partials/sidebar.php';
                                     border: none;
                                     border-radius: 7px;
                                     padding: 8px 10px;
-                                    color: #e0f2fe;
+                                    color: #fef9c3;
                                     cursor: pointer;
                                     font-size: 0.88rem;
                                 }
                                 .citizen-suggest-item:hover,
                                 .citizen-suggest-item.active {
-                                    background: rgba(14, 165, 233, 0.24);
+                                    background: rgba(250, 204, 21, 0.22);
                                     color: #ffffff;
                                 }
                                 .citizen-suggest-cid {
                                     font-weight: 700;
-                                    color: #38bdf8;
+                                    color: #fde047;
                                     letter-spacing: 0.03em;
                                     white-space: nowrap;
                                 }
                                 .citizen-suggest-name {
-                                    color: #bae6fd;
+                                    color: #d1fae5;
                                     font-size: 0.84rem;
                                     overflow: hidden;
                                     text-overflow: ellipsis;
@@ -4629,8 +4629,8 @@ include __DIR__ . '/../partials/sidebar.php';
             </div>
             <div class="activity-content">
                 <div class="activity-medic text-white font-bold" style="color: #ffffff !important; font-weight: 700 !important; font-size: 13.5px !important;">${escapeHtml(data.medic_name)}</div>
-                <div class="activity-description text-sky-200" style="color: #bae6fd !important; font-size: 12.5px !important; margin-top: 2px !important;">${escapeHtml(data.description)}</div>
-                <div class="activity-time text-sky-400" data-timestamp="${data.timestamp}" style="color: #7dd3fc !important; font-size: 11px !important; margin-top: 4px !important;">
+                <div class="activity-description text-sky-200" style="color: #fef9c3 !important; font-size: 12.5px !important; margin-top: 2px !important;">${escapeHtml(data.description)}</div>
+                <div class="activity-time text-sky-400" data-timestamp="${data.timestamp}" style="color: #fde047 !important; font-size: 11px !important; margin-top: 4px !important;">
                     ${getRelativeTime(data.timestamp)}
                 </div>
             </div>

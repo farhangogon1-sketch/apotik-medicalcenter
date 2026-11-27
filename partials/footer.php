@@ -195,7 +195,7 @@ window.addEventListener('resize', function() {
             <button type="button" id="emsConfirmCloseBtn" class="modal-close-btn" aria-label="Tutup">&times;</button>
         </div>
         <div class="modal-content">
-            <div id="emsConfirmMessage" style="white-space: pre-line; line-height: 1.55; color: #e0f2fe; font-size: 13.5px;"></div>
+            <div id="emsConfirmMessage" style="white-space: pre-line; line-height: 1.55; color: #fef9c3; font-size: 13.5px;"></div>
         </div>
         <div class="modal-foot">
             <div class="modal-actions" style="justify-content: flex-end;">
@@ -213,7 +213,7 @@ window.addEventListener('resize', function() {
             <button type="button" id="emsAlertCloseBtn" class="modal-close-btn" aria-label="Tutup">&times;</button>
         </div>
         <div class="modal-content">
-            <div id="emsAlertMessage" style="white-space: pre-line; line-height: 1.55; color: #e0f2fe; font-size: 13.5px;"></div>
+            <div id="emsAlertMessage" style="white-space: pre-line; line-height: 1.55; color: #fef9c3; font-size: 13.5px;"></div>
         </div>
         <div class="modal-foot">
             <div class="modal-actions" style="justify-content: flex-end;">

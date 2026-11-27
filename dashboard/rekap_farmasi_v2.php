@@ -1841,7 +1841,7 @@ include __DIR__ . '/../partials/sidebar.php';
             </div>
             <div class="modal-content p-0">
                 <div id="identityViewContent" class="max-h-[calc(100vh-220px)] overflow-auto p-5">
-                    <p class="text-sm text-sky-200">Memuat data...</p>
+                    <p class="text-sm text-sky-200" style="color:#fef9c3;">Memuat data...</p>
                 </div>
             </div>
         </div>

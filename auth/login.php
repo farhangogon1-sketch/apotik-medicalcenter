@@ -89,23 +89,23 @@ if (empty($_GET['logged_out']) && empty($_GET['error']) && empty($_SESSION['erro
     <link rel="stylesheet" href="/assets/css/inter-font.css">
     <link rel="stylesheet" href="/assets/css/font-awesome.min.css">
     <link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css">
-    <link rel="stylesheet" href="/assets/design/tailwind/build.css">
-    <link rel="stylesheet" href="/assets/css/overrides.css">
+    <link rel="stylesheet" href="/assets/design/tailwind/build.css?v=<?= @filemtime(__DIR__ . '/../assets/design/tailwind/build.css') ?: 2 ?>">
+    <link rel="stylesheet" href="/assets/css/overrides.css?v=<?= @filemtime(__DIR__ . '/../assets/css/overrides.css') ?: 2 ?>">
 </head>
 
-<body class="min-h-screen bg-gradient-to-br from-sky-950 via-sky-900 to-slate-950">
+<body class="min-h-screen" style="background: linear-gradient(135deg, #031910 0%, #052e16 48%, #064e3b 100%);">
 
     <div id="authShell" class="min-h-screen flex items-center justify-center px-4 py-10">
         <div class="mx-auto flex w-full max-w-6xl justify-center">
             <div id="authCard" class="w-full max-w-[420px] transition-[max-width] duration-300">
-                <div class="rounded-3xl border border-sky-400/40 bg-sky-950/85 p-6 sm:p-8 shadow-2xl backdrop-blur-xl text-white">
+                <div class="rounded-3xl p-6 sm:p-8 shadow-2xl text-white" style="background: rgba(4, 39, 24, 0.92); border: 1px solid rgba(250, 204, 21, 0.42); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);">
 
                     <!-- BRAND / LOGO -->
                     <div class="mb-6 flex flex-col items-center gap-3 text-center">
-                        <img src="/assets/logo.png?v=<?= @filemtime(__DIR__ . '/../assets/logo.png') ?: 2 ?>" alt="Logo iMe Medical Center" class="h-16 w-16 rounded-2xl bg-white/95 object-contain p-2 shadow-lg border border-sky-300/40">
+                        <img src="/assets/logo.png?v=<?= @filemtime(__DIR__ . '/../assets/logo.png') ?: 2 ?>" alt="Logo iMe Medical Center" class="h-16 w-16 rounded-2xl bg-white/95 object-contain p-2 shadow-lg" style="border: 2px solid rgba(250, 204, 21, 0.55);">
                         <div class="min-w-0">
                             <div class="text-base font-extrabold tracking-wide text-white">iMe Medical Center</div>
-                            <div class="text-xs font-semibold text-sky-300">Emergency Medical System</div>
+                            <div class="text-xs font-semibold" style="color: #fde047;">Emergency Medical System</div>
                         </div>
                     </div>
 
