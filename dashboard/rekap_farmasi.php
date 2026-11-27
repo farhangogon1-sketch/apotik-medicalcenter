@@ -781,6 +781,51 @@ if (isset($_GET['ajax_citizen_lookup']) && $_GET['ajax_citizen_lookup'] === '1')
     exit;
 }
 
+if (isset($_GET['ajax_citizen_suggest']) && $_GET['ajax_citizen_suggest'] === '1') {
+    ems_release_session_lock();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+
+    $rawQ = trim((string)($_GET['q'] ?? ''));
+    $normCidQ = farmasiNormalizeCitizenId($rawQ);
+    $normNameQ = mb_strtolower($rawQ, 'UTF-8');
+    $allMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster, 0);
+
+    $prefixMatches = [];
+    $otherMatches = [];
+
+    foreach ($allMap as $cidOpt => $cnameOpt) {
+        $cidUpper = (string)$cidOpt;
+        $cnameStr = (string)$cnameOpt;
+        $cnameLower = mb_strtolower($cnameStr, 'UTF-8');
+
+        $isCidPrefix = ($normCidQ !== '' && str_starts_with($cidUpper, $normCidQ));
+        $isCidMatch = ($normCidQ !== '' && str_contains($cidUpper, $normCidQ));
+        $isNameMatch = ($normNameQ !== '' && str_contains($cnameLower, $normNameQ));
+
+        if ($rawQ === '' || $isCidMatch || $isNameMatch) {
+            $item = [
+                'citizen_id'    => $cidUpper,
+                'consumer_name' => $cnameStr,
+            ];
+            if ($isCidPrefix) {
+                $prefixMatches[] = $item;
+            } else {
+                $otherMatches[] = $item;
+            }
+            if ((count($prefixMatches) + count($otherMatches)) >= 60 && $rawQ !== '') {
+                break;
+            }
+        }
+    }
+
+    $items = array_slice(array_merge($prefixMatches, $otherMatches), 0, 15);
+    echo json_encode([
+        'items' => $items,
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
 // Muat 150 pasien terbaru secara cepat saat render awal; histori lengkap di-hydrate asinkron via ?ajax_citizen_map=1
 $citizenConsumerMap = fetchCitizenConsumerMap($pdo, $hasSalesCitizenCol, $hasSalesIdentityCol, $hasIdentityMaster, 150);
 
@@ -1989,23 +2034,80 @@ include __DIR__ . '/../partials/sidebar.php';
                     <div class="row-form-2">
                         <div class="col">
                             <label>Citizen ID Konsumen</label>
-                            <input type="text"
-                                name="citizen_id"
-                                id="citizenIdInput"
-                                list="citizen-list"
-                                placeholder="Contoh: RH39IQLC"
-                                class="uppercase"
-                                autocomplete="off"
-                                autocapitalize="characters"
-                                spellcheck="false"
-                                required>
+                            <div class="citizen-autocomplete-wrap" style="position:relative;">
+                                <input type="text"
+                                    name="citizen_id"
+                                    id="citizenIdInput"
+                                    list="citizen-list"
+                                    placeholder="Contoh: RH39IQLC (ketik CID / nama pasien)"
+                                    class="uppercase"
+                                    autocomplete="off"
+                                    autocapitalize="characters"
+                                    spellcheck="false"
+                                    aria-autocomplete="list"
+                                    aria-controls="citizenSuggestDropdown"
+                                    required>
+                                <div id="citizenSuggestDropdown" class="citizen-suggest-dropdown hidden" role="listbox" aria-label="Saran Citizen ID Pasien"></div>
+                            </div>
                             <datalist id="citizen-list">
                                 <?php foreach (array_slice($citizenConsumerMap, 0, 250, true) as $cidOpt => $cnameOpt): ?>
                                     <option value="<?= htmlspecialchars($cidOpt) ?>"><?= htmlspecialchars($cnameOpt !== '' ? ($cidOpt . ' - ' . $cnameOpt) : $cidOpt) ?></option>
                                 <?php endforeach; ?>
                             </datalist>
+                            <style>
+                                .citizen-suggest-dropdown {
+                                    position: absolute;
+                                    top: calc(100% + 4px);
+                                    left: 0;
+                                    right: 0;
+                                    z-index: 60;
+                                    max-height: 240px;
+                                    overflow-y: auto;
+                                    background: #0c192c;
+                                    border: 1px solid rgba(56, 189, 248, 0.35);
+                                    border-radius: 10px;
+                                    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.65);
+                                    padding: 4px;
+                                }
+                                .citizen-suggest-dropdown.hidden {
+                                    display: none;
+                                }
+                                .citizen-suggest-item {
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: space-between;
+                                    gap: 10px;
+                                    width: 100%;
+                                    text-align: left;
+                                    background: transparent;
+                                    border: none;
+                                    border-radius: 7px;
+                                    padding: 8px 10px;
+                                    color: #e0f2fe;
+                                    cursor: pointer;
+                                    font-size: 0.88rem;
+                                }
+                                .citizen-suggest-item:hover,
+                                .citizen-suggest-item.active {
+                                    background: rgba(14, 165, 233, 0.24);
+                                    color: #ffffff;
+                                }
+                                .citizen-suggest-cid {
+                                    font-weight: 700;
+                                    color: #38bdf8;
+                                    letter-spacing: 0.03em;
+                                    white-space: nowrap;
+                                }
+                                .citizen-suggest-name {
+                                    color: #bae6fd;
+                                    font-size: 0.84rem;
+                                    overflow: hidden;
+                                    text-overflow: ellipsis;
+                                    white-space: nowrap;
+                                }
+                            </style>
                             <small>
-                                Deteksi batas pembelian harian hanya menggunakan <strong>Citizen ID</strong> (bukan nama).
+                                Deteksi batas pembelian harian hanya menggunakan <strong>Citizen ID</strong> (bukan nama). Saran otomatis muncul untuk pasien yang pernah membeli.
                             </small>
 
                             <div class="mt-3">
@@ -3610,18 +3712,190 @@ include __DIR__ . '/../partials/sidebar.php';
                 }).join('');
             }
 
-            // Listener Citizen ID → auto-fill nama jika ada + cek limit + save state
             const citizenInput = document.getElementById('citizenIdInput');
             const consumerInput = document.querySelector('input[name="consumer_name"]');
+            const citizenSuggestBox = document.getElementById('citizenSuggestDropdown');
+            let citizenSuggestActiveIndex = -1;
+            let citizenSuggestItems = [];
+            let citizenSuggestFetchTimer = null;
+
+            function hideCitizenSuggestions() {
+                if (!citizenSuggestBox) return;
+                citizenSuggestBox.classList.add('hidden');
+                citizenSuggestActiveIndex = -1;
+            }
+
+            function selectCitizenSuggestion(cid, cname) {
+                if (!citizenInput) return;
+                const cleanCid = normalizeCitizenId(cid);
+                citizenInput.value = cleanCid;
+                if (consumerInput && cname) {
+                    consumerInput.value = cname;
+                    LAST_AUTOFILLED_NAME = cname;
+                    LAST_MATCHED_CITIZEN_ID = cleanCid;
+                } else {
+                    autoFillConsumerByCitizenId(cleanCid, { forceReplace: true });
+                }
+                hideCitizenSuggestions();
+                saveFormState();
+                recalcTotals();
+            }
+
+            function findLocalCitizenSuggestions(rawQuery) {
+                const rawTrim = String(rawQuery || '').trim();
+                const cidQuery = normalizeCitizenId(rawTrim);
+                const nameQuery = rawTrim.toLowerCase();
+                const prefixMatches = [];
+                const otherMatches = [];
+                const keys = Object.keys(CITIZEN_CONSUMER_MAP);
+
+                for (let i = 0; i < keys.length; i++) {
+                    const cid = keys[i];
+                    const cname = String(CITIZEN_CONSUMER_MAP[cid] || '');
+                    const isPrefix = cidQuery && cid.indexOf(cidQuery) === 0;
+                    const isCidMatch = cidQuery && cid.indexOf(cidQuery) !== -1;
+                    const isNameMatch = nameQuery && cname.toLowerCase().indexOf(nameQuery) !== -1;
+
+                    if (!rawTrim || isCidMatch || isNameMatch) {
+                        const row = { citizen_id: cid, consumer_name: cname };
+                        if (isPrefix) {
+                            prefixMatches.push(row);
+                        } else {
+                            otherMatches.push(row);
+                        }
+                        if ((prefixMatches.length + otherMatches.length) >= 60 && rawTrim) break;
+                    }
+                }
+
+                return prefixMatches.concat(otherMatches).slice(0, 15);
+            }
+
+            function renderCitizenSuggestions(items) {
+                if (!citizenSuggestBox) return;
+                citizenSuggestItems = items || [];
+                citizenSuggestActiveIndex = -1;
+
+                if (!citizenSuggestItems.length) {
+                    citizenSuggestBox.innerHTML = '';
+                    citizenSuggestBox.classList.add('hidden');
+                    return;
+                }
+
+                citizenSuggestBox.innerHTML = citizenSuggestItems.map(function(item, idx) {
+                    const cid = normalizeCitizenId(item.citizen_id || '');
+                    const cname = String(item.consumer_name || '');
+                    return '<button type="button" class="citizen-suggest-item" role="option" data-idx="' + idx + '">' +
+                        '<span class="citizen-suggest-cid">' + escapeHtml(cid) + '</span>' +
+                        '<span class="citizen-suggest-name">' + escapeHtml(cname || '-') + '</span>' +
+                        '</button>';
+                }).join('');
+
+                citizenSuggestBox.querySelectorAll('.citizen-suggest-item').forEach(function(btn) {
+                    btn.addEventListener('mousedown', function(ev) {
+                        ev.preventDefault();
+                    });
+                    btn.addEventListener('click', function() {
+                        const idx = parseInt(btn.getAttribute('data-idx') || '-1', 10);
+                        const chosen = citizenSuggestItems[idx];
+                        if (chosen) {
+                            selectCitizenSuggestion(chosen.citizen_id, chosen.consumer_name);
+                        }
+                    });
+                });
+
+                citizenSuggestBox.classList.remove('hidden');
+            }
+
+            function updateCitizenSuggestions(rawQuery, allowRemote) {
+                if (!citizenSuggestBox) return;
+                const localItems = findLocalCitizenSuggestions(rawQuery);
+                renderCitizenSuggestions(localItems);
+
+                const rawTrim = String(rawQuery || '').trim();
+                if (!allowRemote || rawTrim.length < 2 || localItems.length >= 10) {
+                    return;
+                }
+
+                if (citizenSuggestFetchTimer) {
+                    clearTimeout(citizenSuggestFetchTimer);
+                }
+                citizenSuggestFetchTimer = setTimeout(function() {
+                    if (window.__emsIsUnloading) return;
+                    fetch('?ajax_citizen_suggest=1&q=' + encodeURIComponent(rawTrim), {
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    })
+                    .then(function(res) { return res.ok ? res.json() : null; })
+                    .then(function(payload) {
+                        if (!payload || !Array.isArray(payload.items)) return;
+                        payload.items.forEach(function(it) {
+                            const k = normalizeCitizenId(it.citizen_id || '');
+                            if (k && it.consumer_name && !CITIZEN_CONSUMER_MAP[k]) {
+                                CITIZEN_CONSUMER_MAP[k] = it.consumer_name;
+                            }
+                        });
+                        const currentVal = citizenInput ? String(citizenInput.value || '').trim() : '';
+                        if (currentVal.toLowerCase() === rawTrim.toLowerCase() || document.activeElement === citizenInput) {
+                            renderCitizenSuggestions(payload.items);
+                        }
+                    })
+                    .catch(function() {});
+                }, 140);
+            }
+
+            function setActiveCitizenSuggestion(nextIdx) {
+                if (!citizenSuggestBox || !citizenSuggestItems.length) return;
+                const btns = citizenSuggestBox.querySelectorAll('.citizen-suggest-item');
+                if (!btns.length) return;
+                if (nextIdx < 0) nextIdx = btns.length - 1;
+                if (nextIdx >= btns.length) nextIdx = 0;
+                citizenSuggestActiveIndex = nextIdx;
+                btns.forEach(function(b, i) {
+                    b.classList.toggle('active', i === citizenSuggestActiveIndex);
+                });
+                if (btns[citizenSuggestActiveIndex] && btns[citizenSuggestActiveIndex].scrollIntoView) {
+                    btns[citizenSuggestActiveIndex].scrollIntoView({ block: 'nearest' });
+                }
+            }
+
+            // Listener Citizen ID → saran otomatis pasien + auto-fill nama + cek limit + save state
             if (citizenInput) {
+                citizenInput.addEventListener('focus', function() {
+                    updateCitizenSuggestions(this.value, true);
+                });
+
+                citizenInput.addEventListener('keydown', function(ev) {
+                    if (!citizenSuggestBox || citizenSuggestBox.classList.contains('hidden')) return;
+                    if (ev.key === 'ArrowDown') {
+                        ev.preventDefault();
+                        setActiveCitizenSuggestion(citizenSuggestActiveIndex + 1);
+                    } else if (ev.key === 'ArrowUp') {
+                        ev.preventDefault();
+                        setActiveCitizenSuggestion(citizenSuggestActiveIndex - 1);
+                    } else if (ev.key === 'Enter' && citizenSuggestActiveIndex >= 0 && citizenSuggestItems[citizenSuggestActiveIndex]) {
+                        ev.preventDefault();
+                        const chosen = citizenSuggestItems[citizenSuggestActiveIndex];
+                        selectCitizenSuggestion(chosen.citizen_id, chosen.consumer_name);
+                    } else if (ev.key === 'Escape') {
+                        hideCitizenSuggestions();
+                    }
+                });
+
                 ['input', 'change', 'keyup', 'paste', 'blur'].forEach(function(evt) {
                     citizenInput.addEventListener(evt, function() {
-                        const normalized = normalizeCitizenId(this.value);
-                        if (this.value !== normalized) {
+                        const rawVal = this.value;
+                        const normalized = normalizeCitizenId(rawVal);
+                        // Jika user mengetik spasi / cari berdasarkan nama, biarkan filter saran dulu sampai spasi dihapus/dipilih
+                        const hasSpaceSearch = (evt === 'input' || evt === 'keyup') && /\s/.test(rawVal);
+                        if (!hasSpaceSearch && this.value !== normalized) {
                             this.value = normalized;
                         }
                         if (evt === 'input' || evt === 'keyup') {
                             refreshCitizenDatalist(normalized);
+                            updateCitizenSuggestions(hasSpaceSearch ? rawVal : normalized, true);
+                        } else if (evt === 'blur') {
+                            if (this.value !== normalized) this.value = normalized;
+                            setTimeout(hideCitizenSuggestions, 160);
                         }
                         autoFillConsumerByCitizenId(normalized, {
                             forceReplace: evt === 'change' || evt === 'paste'
@@ -3629,6 +3903,13 @@ include __DIR__ . '/../partials/sidebar.php';
                         saveFormState();
                         recalcTotals();
                     });
+                });
+
+                document.addEventListener('click', function(ev) {
+                    if (!citizenSuggestBox || !citizenInput) return;
+                    if (ev.target !== citizenInput && !citizenSuggestBox.contains(ev.target)) {
+                        hideCitizenSuggestions();
+                    }
                 });
 
                 if (citizenInput.value) {
@@ -3640,19 +3921,30 @@ include __DIR__ . '/../partials/sidebar.php';
 
             // Muat cache seluruh pasien lama secara asinkron agar login & load halaman tetap cepat
             (function hydrateFullPatientCitizenCache() {
+                if (SHOULD_CLEAR_FORM) {
+                    try {
+                        sessionStorage.removeItem('ems_patient_citizen_map_v1');
+                    } catch (e) {}
+                }
                 let cacheFresh = false;
                 try {
                     const raw = sessionStorage.getItem('ems_patient_citizen_map_v1');
                     if (raw) {
                         const parsed = JSON.parse(raw);
-                        if (parsed && parsed.ts && (Date.now() - parsed.ts) < 180000) {
+                        if (parsed && parsed.ts && parsed.map && typeof parsed.map === 'object' && (Date.now() - parsed.ts) < 180000) {
+                            Object.assign(CITIZEN_CONSUMER_MAP, parsed.map);
                             cacheFresh = true;
                         }
                     }
                 } catch (e) {}
 
                 if (cacheFresh) {
-                    if (citizenInput) refreshCitizenDatalist(citizenInput.value || '');
+                    if (citizenInput) {
+                        refreshCitizenDatalist(citizenInput.value || '');
+                        if (document.activeElement === citizenInput) {
+                            updateCitizenSuggestions(citizenInput.value || '', false);
+                        }
+                    }
                     return;
                 }
 
@@ -3676,6 +3968,9 @@ include __DIR__ . '/../partials/sidebar.php';
                         } catch (e) {}
                         if (citizenInput) {
                             refreshCitizenDatalist(citizenInput.value || '');
+                            if (document.activeElement === citizenInput) {
+                                updateCitizenSuggestions(citizenInput.value || '', false);
+                            }
                             if (citizenInput.value) {
                                 autoFillConsumerByCitizenId(citizenInput.value, {
                                     forceReplace: !consumerInput || !consumerInput.value.trim()
