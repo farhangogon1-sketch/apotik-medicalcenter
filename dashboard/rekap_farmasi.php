@@ -2031,7 +2031,7 @@ include __DIR__ . '/../partials/sidebar.php';
                     <input type="hidden" name="tx_token" value="<?= $_SESSION['tx_token'] ?>">
                     <!-- Tambahan: flag untuk override batas harian -->
                     <input type="hidden" name="force_overlimit" id="force_overlimit" value="0">
-                    <div class="row-form-2">
+                    <div class="row-form-3">
                         <div class="col">
                             <label>Citizen ID Konsumen</label>
                             <div class="citizen-autocomplete-wrap" style="position:relative;">
@@ -2109,20 +2109,21 @@ include __DIR__ . '/../partials/sidebar.php';
                             <small>
                                 Deteksi batas pembelian harian hanya menggunakan <strong>Citizen ID</strong> (bukan nama). Saran otomatis muncul untuk pasien yang pernah membeli.
                             </small>
-
-                            <div class="mt-3">
-                                <label>Nama Konsumen</label>
-                                <input type="text"
-                                    name="consumer_name"
-                                    id="consumerNameInput"
-                                    placeholder="Nama lengkap konsumen sesuai KTP"
-                                    autocomplete="off"
-                                    required>
-                                <small>
-                                    Terisi otomatis jika Citizen ID sudah pernah tercatat; nama yang sama tidak memblokir transaksi selama Citizen ID berbeda.
-                                </small>
-                            </div>
                         </div>
+
+                        <div class="col">
+                            <label>Nama Konsumen</label>
+                            <input type="text"
+                                name="consumer_name"
+                                id="consumerNameInput"
+                                placeholder="Nama lengkap konsumen sesuai KTP"
+                                autocomplete="off"
+                                required>
+                            <small>
+                                Terisi otomatis jika Citizen ID sudah pernah tercatat; nama yang sama tidak memblokir transaksi selama Citizen ID berbeda.
+                            </small>
+                        </div>
+
                         <div class="col">
                             <label>Pilihan Paket</label>
                             <select name="package_main" id="pkg_main">
@@ -2138,7 +2139,7 @@ include __DIR__ . '/../partials/sidebar.php';
                         </div>
                     </div>
 
-                    <div class="row-form-2 hidden" id="customPackageRow">
+                    <div class="row-form-3 hidden" id="customPackageRow">
                         <div class="col">
                             <label>Paket Bandage</label>
                             <select name="package_bandage" id="pkg_bandage">
@@ -2174,58 +2175,62 @@ include __DIR__ . '/../partials/sidebar.php';
                         </div>
                     </div>
 
-                    <div class="total-item-info">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <div class="text-xs font-bold uppercase tracking-wide text-sky-300">Ringkasan Item</div>
-                                <div class="meta-text-xs text-slate-300">Jumlah item dan bonus akan berubah otomatis sesuai mode paket aktif.</div>
+                    <div class="farmasi-summary-grid">
+                        <div class="total-item-info">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div class="text-xs font-bold uppercase tracking-wide text-sky-300">Ringkasan Item</div>
+                                    <div class="meta-text-xs text-slate-300">Jumlah item dan bonus akan berubah otomatis sesuai mode paket aktif.</div>
+                                </div>
+                                <span class="badge-counter">Bonus 40%: <span id="totalBonus">0</span></span>
                             </div>
-                            <span class="badge-counter">Bonus 40%: <span id="totalBonus">0</span></span>
+                            <div class="grid gap-2 mt-3 sm:grid-cols-2">
+                                <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
+                                    <div class="meta-text-xs text-sky-300">Bandage</div>
+                                    <div class="font-semibold text-white"><span id="totalBandage">0</span> pcs</div>
+                                    <div class="meta-text-xs text-slate-400">Harga satuan: <span id="priceBandage" class="text-sky-300">-</span>/pcs</div>
+                                </div>
+                                <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
+                                    <div class="meta-text-xs text-sky-300">IFAKS</div>
+                                    <div class="font-semibold text-white"><span id="totalIfaks">0</span> pcs</div>
+                                    <div class="meta-text-xs text-slate-400">Harga satuan: <span id="priceIfaks" class="text-sky-300">-</span>/pcs</div>
+                                </div>
+                                <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
+                                    <div class="meta-text-xs text-sky-300">Painkiller</div>
+                                    <div class="font-semibold text-white"><span id="totalPainkiller">0</span> pcs</div>
+                                    <div class="meta-text-xs text-slate-400">Harga satuan: <span id="pricePainkiller" class="text-sky-300">-</span>/pcs</div>
+                                </div>
+                                <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-3 py-3">
+                                    <div class="meta-text-xs text-emerald-400">Mode Paket Aktif</div>
+                                    <div class="font-semibold text-emerald-300" id="activePackageLabel">Paket Combo</div>
+                                    <div class="meta-text-xs text-emerald-400/80">Pilih mode custom jika ingin atur item manual.</div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="grid gap-2 mt-3 sm:grid-cols-2">
-                            <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
-                                <div class="meta-text-xs text-sky-300">Bandage</div>
-                                <div class="font-semibold text-white"><span id="totalBandage">0</span> pcs</div>
-                                <div class="meta-text-xs text-slate-400">Harga satuan: <span id="priceBandage" class="text-sky-300">-</span>/pcs</div>
+
+                        <div class="farmasi-cashier-col">
+                            <!-- DISPLAY KASIR: Total Harga besar -->
+                            <div class="total-display border border-emerald-500/40 bg-emerald-950/50">
+                                <div class="flex flex-wrap items-end justify-between gap-3">
+                                    <div>
+                                        <div class="total-display-label text-emerald-300">Total yang harus dibayar</div>
+                                        <div class="meta-text-xs text-emerald-400/80">Nominal akhir transaksi yang siap dikonfirmasi.</div>
+                                    </div>
+                                    <div class="total-amount mt-0 text-emerald-300" id="totalPriceDisplay">$ 0</div>
+                                </div>
                             </div>
-                            <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
-                                <div class="meta-text-xs text-sky-300">IFAKS</div>
-                                <div class="font-semibold text-white"><span id="totalIfaks">0</span> pcs</div>
-                                <div class="meta-text-xs text-slate-400">Harga satuan: <span id="priceIfaks" class="text-sky-300">-</span>/pcs</div>
-                            </div>
-                            <div class="rounded-xl border border-sky-500/20 bg-slate-900/60 px-3 py-3">
-                                <div class="meta-text-xs text-sky-300">Painkiller</div>
-                                <div class="font-semibold text-white"><span id="totalPainkiller">0</span> pcs</div>
-                                <div class="meta-text-xs text-slate-400">Harga satuan: <span id="pricePainkiller" class="text-sky-300">-</span>/pcs</div>
-                            </div>
-                            <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-3 py-3">
-                                <div class="meta-text-xs text-emerald-400">Mode Paket Aktif</div>
-                                <div class="font-semibold text-emerald-300" id="activePackageLabel">Paket Combo</div>
-                                <div class="meta-text-xs text-emerald-400/80">Pilih mode custom jika ingin atur item manual.</div>
+
+                            <div class="action-row-wrap farmasi-submit-actions">
+                                <button type="button" id="btnSubmit" class="btn-success<?= $profileIncompleteForFarmasi ? ' btn-disabled' : '' ?>" onclick="handleSaveClick();" <?= $profileIncompleteForFarmasi ? 'disabled' : '' ?>>
+                                    Simpan Transaksi
+                                </button>
+
+                                <!-- Tombol CLEAR untuk menghapus inputan yang lengket -->
+                                <button type="button" class="btn-secondary" onclick="clearFormInputs();">
+                                    Bersihkan
+                                </button>
                             </div>
                         </div>
-                    </div>
-
-                    <!-- DISPLAY KASIR: Total Harga besar -->
-                    <div class="total-display border border-emerald-500/40 bg-emerald-950/50">
-                        <div class="flex flex-wrap items-end justify-between gap-3">
-                            <div>
-                                <div class="total-display-label text-emerald-300">Total yang harus dibayar</div>
-                                <div class="meta-text-xs text-emerald-400/80">Nominal akhir transaksi yang siap dikonfirmasi.</div>
-                            </div>
-                            <div class="total-amount mt-0 text-emerald-300" id="totalPriceDisplay">$ 0</div>
-                        </div>
-                    </div>
-
-                    <div class="action-row-wrap">
-                        <button type="button" id="btnSubmit" class="btn-success<?= $profileIncompleteForFarmasi ? ' btn-disabled' : '' ?>" onclick="handleSaveClick();" <?= $profileIncompleteForFarmasi ? 'disabled' : '' ?>>
-                            Simpan Transaksi
-                        </button>
-
-                        <!-- Tombol CLEAR untuk menghapus inputan yang lengket -->
-                        <button type="button" class="btn-secondary" onclick="clearFormInputs();">
-                            Bersihkan
-                        </button>
                     </div>
                 </form>
 

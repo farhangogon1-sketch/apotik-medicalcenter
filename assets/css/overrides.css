@@ -199,14 +199,30 @@ section.content {
   -webkit-backdrop-filter: none !important;
 }
 
+.ems-app,
+.main-content,
+.content,
+section.content {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.content,
+section.content {
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
 .page,
 .page-shell,
 .page-shell-md,
 .page-shell-sm {
   width: 100% !important;
-  max-width: 1360px !important;
+  max-width: 1600px !important;
   margin: 0 auto !important;
-  padding: 0 6px !important;
+  padding: 0 4px !important;
+  box-sizing: border-box !important;
 }
 
 .page-title {
@@ -258,14 +274,23 @@ section.content {
 }
 
 .card-header,
-.request-card-title,
-.card-header-actions-title {
+.request-card-title {
   color: #ffffff !important;
   border-bottom: 1px solid rgba(250, 204, 21, 0.35) !important;
   font-weight: 800 !important;
   font-size: 15px !important;
   padding-bottom: 12px !important;
   margin-bottom: 16px !important;
+  width: 100% !important;
+}
+
+.card-header-actions-title {
+  color: #ffffff !important;
+  border-bottom: none !important;
+  font-weight: 800 !important;
+  font-size: 15px !important;
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .card-muted {
@@ -2921,6 +2946,90 @@ button.btn-warning:hover {
 .weekly-badge {
   display: inline-flex !important;
   align-items: center !important;
+  gap: 5px !important;
   line-height: 1.25 !important;
   white-space: nowrap !important;
+}
+
+/* Balanced 3-Column Form & Farmasi Summary Grid (No Empty Right Void) */
+.row-form-3 {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 16px !important;
+  margin-bottom: 14px !important;
+  align-items: start !important;
+}
+
+@media (min-width: 640px) {
+  .row-form-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 960px) {
+  .row-form-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+.row-form-3.hidden {
+  display: none !important;
+}
+
+.farmasi-summary-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+  margin-top: 12px !important;
+}
+
+@media (min-width: 960px) {
+  .farmasi-summary-grid {
+    grid-template-columns: 1.35fr 1fr !important;
+  }
+}
+
+.farmasi-summary-grid .total-item-info {
+  margin: 0 !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+}
+
+.farmasi-cashier-col {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+}
+
+.farmasi-cashier-col .total-display {
+  margin: 0 !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+}
+
+.farmasi-submit-actions {
+  margin-top: 0 !important;
+}
+
+.farmasi-submit-actions .btn-success {
+  flex: 1 1 auto !important;
+}
+
+/* Status Badge Pill inside .medic-info */
+.status-badge.status-offline {
+  background: rgba(127, 29, 29, 0.45) !important;
+  border: 1px solid rgba(248, 113, 113, 0.5) !important;
+  color: #fecaca !important;
+}
+
+.status-badge.status-online {
+  background: rgba(6, 78, 59, 0.6) !important;
+  border: 1px solid rgba(52, 211, 153, 0.6) !important;
+  color: #a7f3d0 !important;
 }
