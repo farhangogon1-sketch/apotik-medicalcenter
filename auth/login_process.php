@@ -119,12 +119,13 @@ try {
 // SET SESSION LOGIN
 // =====================================================
 ems_regenerate_session_id(true);
+$loginRole = trim((string)($user['role'] ?? ''));
 $_SESSION['user_rh'] = [
     'id'         => $user['id'],
     'name'       => $user['full_name'],
     'full_name'  => $user['full_name'],
     'citizen_id' => $user['citizen_id'] ?? '',
-    'role'       => $user['role'],
+    'role'       => $loginRole !== '' ? $loginRole : 'Staff',
     'position'   => ems_normalize_position($user['position'] ?? ''),
     'division'   => ems_normalize_division($user['division'] ?? '')
 ];

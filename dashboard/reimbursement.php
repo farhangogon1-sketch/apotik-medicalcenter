@@ -46,9 +46,9 @@ include __DIR__ . '/../partials/sidebar.php';
 $userRole = strtolower(trim($_SESSION['user_rh']['role'] ?? ''));
 $userId   = (int)($_SESSION['user_rh']['id'] ?? 0);
 
-$isDirector = in_array($userRole, ['vice director', 'director'], true);
+$isDirector = ems_is_director_role($userRole);
 
-$canPayReimbursement = $userRole !== 'staff';
+$canPayReimbursement = ems_is_manager_plus_role($userRole);
 
 /*
 |--------------------------------------------------------------------------
@@ -273,7 +273,7 @@ $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <?php endif; ?>
 
                                     <?php if (
-                                        ($userRole === 'staff' || $r['status'] !== 'submitted')
+                                        (!$canPayReimbursement || $r['status'] !== 'submitted')
                                         && empty($isDirector)
                                     ): ?>
                                         <span class="muted-placeholder">-</span>

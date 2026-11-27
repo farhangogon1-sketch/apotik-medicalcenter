@@ -713,16 +713,17 @@ $profileIncompleteForFarmasi = !empty($missingProfileFields);
 // - selain trainee boleh
 
 $position = strtolower(trim($medicJabatan));
+$canAccessFarmasi = ems_can_access_feature('farmasi', $medicRole, $user['division'] ?? '', $user['position'] ?? '');
 
-if ($position === 'trainee') {
+if (!$canAccessFarmasi) {
     http_response_code(403);
     include __DIR__ . '/../partials/header.php';
 ?>
     <div class="card access-card">
         <h3 class="access-title">Akses Ditolak</h3>
         <p class="access-copy">
-            Akun dengan posisi <strong>Trainee</strong>
-            tidak diperbolehkan mengakses
+            Akun dengan jabatan <strong><?= htmlspecialchars($medicJabatan ?: ucfirst($position ?: '-')) ?></strong>
+            tidak memiliki izin untuk mengakses
             <strong>Rekap Farmasi</strong>.
         </p>
         <a href="/dashboard/index.php" class="btn-secondary top-spaced-button">

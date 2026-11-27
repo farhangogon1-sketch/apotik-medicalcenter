@@ -7,9 +7,22 @@ function ems_user_position(): string
     return strtolower(trim($_SESSION['user_rh']['position'] ?? ''));
 }
 
-function ems_require_not_trainee_html(string $featureLabel, string $redirectTo = '/dashboard/index.php'): void
+function ems_position_blocks_feature(string $featureLabel): bool
 {
     if (ems_user_position() !== 'trainee') {
+        return false;
+    }
+
+    if (function_exists('ems_can_access_feature') && in_array($featureLabel, ['Rekap Farmasi', 'Konsumen', 'Ranking'], true)) {
+        return !ems_can_access_feature('farmasi');
+    }
+
+    return true;
+}
+
+function ems_require_not_trainee_html(string $featureLabel, string $redirectTo = '/dashboard/index.php'): void
+{
+    if (!ems_position_blocks_feature($featureLabel)) {
         return;
     }
 

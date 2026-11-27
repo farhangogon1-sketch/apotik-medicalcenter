@@ -1,17 +1,19 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
 
 // =======================
-// GUARD ROLE (KECUALI STAFF)
+// GUARD ROLE / GENERAL AFFAIR
 // =======================
 $userRole = strtolower(trim($_SESSION['user_rh']['role'] ?? ''));
 $userDiv  = ems_normalize_division($_SESSION['user_rh']['division'] ?? '');
-if (ems_is_staff_role($userRole) && !ems_can_access_division_menu($userDiv, 'General Affair')) {
+$userPos  = strtolower(trim($_SESSION['user_rh']['position'] ?? ''));
+if (!ems_can_access_feature('validasi', $userRole, $userDiv, $userPos)) {
     http_response_code(403);
     exit('Akses ditolak');
 }

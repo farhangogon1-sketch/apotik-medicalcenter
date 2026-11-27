@@ -1,8 +1,10 @@
 <?php
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../auth/position_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/helpers.php';
 
 header('Content-Type: application/json');
 
@@ -10,7 +12,7 @@ ems_require_not_trainee_json('Pembayaran Gaji');
 
 // Cek apakah user memiliki akses
 $userRole = strtolower(trim($_SESSION['user_rh']['role'] ?? ''));
-if ($userRole === 'staff') {
+if (!ems_is_manager_plus_role($userRole)) {
     echo json_encode(['success' => false, 'message' => 'Akses ditolak']);
     exit;
 }

@@ -1,21 +1,23 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/helpers.php';
 
 /* ===============================
-   ROLE GUARD (NON-STAFF / STAFF MEDIC)
+   ROLE GUARD (GENERAL AFFAIR / NON-TRAINEE STAFF MEDIC)
    =============================== */
 $userRole = strtolower($_SESSION['user_rh']['role'] ?? '');
 $userDiv  = ems_normalize_division($_SESSION['user_rh']['division'] ?? '');
 $position = strtolower(trim($_SESSION['user_rh']['position'] ?? ''));
 
-$isStaffMedic = ($userDiv === 'Medis') || in_array($position, ['trainee', 'paramedic', 'co_asst', 'general_practitioner', 'specialist', 'dokter umum', 'dokter spesialis']);
+$canAccessGA  = ems_can_access_feature('regulasi', $userRole, $userDiv, $position);
+$isStaffMedic = ems_can_access_feature('regulasi_medis', $userRole, $userDiv, $position);
 
-if (ems_is_staff_role($userRole) && !ems_can_access_division_menu($userDiv, 'General Affair') && !$isStaffMedic) {
+if (!$canAccessGA && !$isStaffMedic) {
     http_response_code(403);
     die('Akses ditolak');
 }

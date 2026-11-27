@@ -4,13 +4,14 @@ session_start();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../assets/design/ui/icon.php';
 
 // ===============================
 // ROLE GUARD
 // ===============================
 $role = strtolower($_SESSION['user_rh']['role'] ?? '');
-if ($role === 'staff') {
+if (!ems_is_manager_plus_role($role)) {
     header('Location: events.php');
     exit;
 }

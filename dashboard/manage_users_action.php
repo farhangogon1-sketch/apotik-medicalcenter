@@ -1,6 +1,7 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
@@ -9,8 +10,9 @@ require_once __DIR__ . '/../config/helpers.php';
 $sessionUser = $_SESSION['user_rh'] ?? [];
 $sessionRole = $sessionUser['role'] ?? '';
 $sessionDiv  = ems_normalize_division($sessionUser['division'] ?? '');
+$sessionPos  = $sessionUser['position'] ?? '';
 
-if (ems_is_staff_role($sessionRole) && !ems_can_access_division_menu($sessionDiv, 'General Affair')) {
+if (!ems_can_access_feature('manage_users', $sessionRole, $sessionDiv, $sessionPos)) {
     $_SESSION['flash_errors'][] = 'Akses ditolak.';
     header('Location: manage_users.php');
     exit;

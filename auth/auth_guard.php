@@ -31,9 +31,11 @@ if (isset($_SESSION['user_rh'])) {
     if ($uid > 0) {
         try {
             $hasDivisionColumn = authGuardUserRhHasColumn($pdo, 'division');
+            $hasCitizenColumn = authGuardUserRhHasColumn($pdo, 'citizen_id');
             $divisionSelect = $hasDivisionColumn ? ', division' : '';
+            $citizenSelect = $hasCitizenColumn ? ', citizen_id' : '';
             $stmt = $pdo->prepare("
-                SELECT role, position, full_name, citizen_id, is_active, is_verified, cuti_status, cuti_start_date, cuti_end_date{$divisionSelect}
+                SELECT role, position, full_name, is_active, is_verified, cuti_status, cuti_start_date, cuti_end_date{$citizenSelect}{$divisionSelect}
                 FROM user_rh 
                 WHERE id = ? 
                 LIMIT 1
@@ -41,9 +43,12 @@ if (isset($_SESSION['user_rh'])) {
             $stmt->execute([$uid]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($row && (int)($row['is_active'] ?? 0) === 1 && (int)($row['is_verified'] ?? 0) === 1) {
-                $_SESSION['user_rh']['role'] = $row['role'] ?? ($_SESSION['user_rh']['role'] ?? '');
+                $dbRole = trim((string)($row['role'] ?? ''));
+                $_SESSION['user_rh']['role'] = $dbRole !== '' ? $dbRole : 'Staff';
                 $_SESSION['user_rh']['position'] = ems_normalize_position($row['position'] ?? '');
-                $_SESSION['user_rh']['citizen_id'] = $row['citizen_id'] ?? ($_SESSION['user_rh']['citizen_id'] ?? '');
+                if ($hasCitizenColumn) {
+                    $_SESSION['user_rh']['citizen_id'] = $row['citizen_id'] ?? ($_SESSION['user_rh']['citizen_id'] ?? '');
+                }
                 $_SESSION['user_rh']['cuti_status'] = $row['cuti_status'] ?? null;
                 $_SESSION['user_rh']['cuti_start_date'] = $row['cuti_start_date'] ?? null;
                 $_SESSION['user_rh']['cuti_end_date'] = $row['cuti_end_date'] ?? null;
@@ -62,9 +67,13 @@ if (isset($_SESSION['user_rh'])) {
             }
         } catch (Throwable $e) {
             // Soft-fail: still normalize whatever is in session
+            $sessionRole = trim((string)($_SESSION['user_rh']['role'] ?? ''));
+            $_SESSION['user_rh']['role'] = $sessionRole !== '' ? $sessionRole : 'Staff';
             $_SESSION['user_rh']['position'] = ems_normalize_position($_SESSION['user_rh']['position'] ?? '');
         }
     } else {
+        $sessionRole = trim((string)($_SESSION['user_rh']['role'] ?? ''));
+        $_SESSION['user_rh']['role'] = $sessionRole !== '' ? $sessionRole : 'Staff';
         $_SESSION['user_rh']['position'] = ems_normalize_position($_SESSION['user_rh']['position'] ?? '');
     }
 
@@ -104,12 +113,13 @@ if (!empty($_COOKIE['remember_login']) && str_contains($_COOKIE['remember_login'
                     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
                     if ($user && (int)($user['is_active'] ?? 0) === 1 && (int)($user['is_verified'] ?? 0) === 1) {
+                        $rememberRole = trim((string)($user['role'] ?? ''));
                         $_SESSION['user_rh'] = [
                             'id'              => $user['id'],
                             'name'            => $user['full_name'],
                             'full_name'       => $user['full_name'],
                             'citizen_id'      => $user['citizen_id'] ?? '',
-                            'role'            => $user['role'],
+                            'role'            => $rememberRole !== '' ? $rememberRole : 'Staff',
                             'position'        => ems_normalize_position($user['position'] ?? ''),
                             'division'        => ems_normalize_division($user['division'] ?? ''),
                             'cuti_status'     => $user['cuti_status'] ?? null,

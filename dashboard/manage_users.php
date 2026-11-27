@@ -1,6 +1,7 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
@@ -11,9 +12,10 @@ require_once __DIR__ . '/../assets/design/ui/icon.php';
 $user = $_SESSION['user_rh'] ?? [];
 $role = $user['role'] ?? '';
 $userDivision = ems_normalize_division($user['division'] ?? '');
+$userPosition = $user['position'] ?? '';
 
-// HARD GUARD: staff dilarang kecuali memiliki akses General Affair / Administrasi
-if (ems_is_staff_role($role) && !ems_can_access_division_menu($userDivision, 'General Affair')) {
+// HARD GUARD: ikuti setting permission web (fail-closed)
+if (!ems_can_access_feature('manage_users', $role, $userDivision, $userPosition)) {
     header('Location: setting_akun.php');
     exit;
 }
@@ -171,6 +173,12 @@ uksort($usersByBatch, function ($a, $b) {
                     <button id="btnExportText" class="btn-secondary" type="button">
                         <?= ems_icon('document-text', 'h-4 w-4') ?> Export Teks
                     </button>
+
+                    <?php if (ems_can_access_feature('setting_permission', $role, $userDivision, $userPosition)): ?>
+                        <a href="/dashboard/setting_permission.php" class="btn-secondary">
+                            <?= ems_icon('shield-check', 'h-4 w-4') ?> Setting Permission &amp; Role GA
+                        </a>
+                    <?php endif; ?>
 
                     <button id="btnAddUser" class="btn-success">
                         <?= ems_icon('plus', 'h-4 w-4') ?> Tambah Anggota

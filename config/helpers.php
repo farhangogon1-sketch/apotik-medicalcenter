@@ -229,6 +229,362 @@ function ems_is_manager_plus_role(?string $role): bool
     );
 }
 
+/**
+ * Daftar subjek role & General Affair yang dapat dikonfigurasi izin aksesnya di web.
+ */
+function ems_permission_role_subjects(): array
+{
+    return [
+        'general_affair'   => 'Role / Division General Affair (GA)',
+        'staff'            => 'Staff',
+        'assisten manager' => 'Assisten Manager',
+        'lead manager'     => 'Lead Manager',
+        'head manager'     => 'Head Manager',
+        'vice director'    => 'Vice Director',
+        'director'         => 'Director',
+    ];
+}
+
+/**
+ * Daftar fitur General Affair / Administrasi yang bisa diatur hak aksesnya.
+ */
+function ems_permission_ga_features(): array
+{
+    return [
+        'gaji'               => 'Gaji',
+        'regulasi'           => 'Update Regulasi (GA)',
+        'validasi'           => 'Validasi User',
+        'blacklist_nama'     => 'Blacklist Nama',
+        'manage_users'       => 'Manajemen User',
+        'setting_permission' => 'Setting Permission & Role GA',
+    ];
+}
+
+/**
+ * Daftar jabatan medis yang dapat dikonfigurasi izin fitur farmasinya.
+ */
+function ems_permission_position_subjects(): array
+{
+    return [
+        'trainee'              => 'Trainee',
+        'paramedic'            => 'Paramedic',
+        'co_asst'              => 'Co. Asst',
+        'general_practitioner' => 'Dokter Umum',
+        'specialist'           => 'Dokter Spesialis',
+    ];
+}
+
+/**
+ * Daftar fitur medis/farmasi berbasis jabatan.
+ */
+function ems_permission_medic_features(): array
+{
+    return [
+        'farmasi'        => 'Menu Farmasi (Rekap, Konsumen, Ranking)',
+        'regulasi_medis' => 'Update Regulasi (Staff Medis)',
+    ];
+}
+
+/**
+ * Matrix permission bawaan sesuai jabatan dan role asli sistem.
+ */
+function ems_default_permission_matrix(): array
+{
+    return [
+        'roles' => [
+            'general_affair' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => false,
+            ],
+            'staff' => [
+                'gaji'               => false,
+                'regulasi'           => false,
+                'validasi'           => false,
+                'blacklist_nama'     => false,
+                'manage_users'       => false,
+                'setting_permission' => false,
+            ],
+            'assisten manager' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => false,
+            ],
+            'lead manager' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => false,
+            ],
+            'head manager' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => true,
+            ],
+            'vice director' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => true,
+            ],
+            'director' => [
+                'gaji'               => true,
+                'regulasi'           => true,
+                'validasi'           => true,
+                'blacklist_nama'     => true,
+                'manage_users'       => true,
+                'setting_permission' => true,
+            ],
+        ],
+        'positions' => [
+            'trainee' => [
+                'farmasi'        => false,
+                'regulasi_medis' => false,
+            ],
+            'paramedic' => [
+                'farmasi'        => true,
+                'regulasi_medis' => true,
+            ],
+            'co_asst' => [
+                'farmasi'        => true,
+                'regulasi_medis' => true,
+            ],
+            'general_practitioner' => [
+                'farmasi'        => true,
+                'regulasi_medis' => true,
+            ],
+            'specialist' => [
+                'farmasi'        => true,
+                'regulasi_medis' => true,
+            ],
+        ],
+    ];
+}
+
+function ems_ensure_permission_table(PDO $pdo): bool
+{
+    static $ensured = null;
+    if ($ensured !== null) {
+        return $ensured;
+    }
+
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS app_permission_settings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                setting_key VARCHAR(64) NOT NULL UNIQUE,
+                setting_value LONGTEXT NOT NULL,
+                updated_by VARCHAR(150) NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $ensured = true;
+    } catch (Throwable $e) {
+        $ensured = false;
+    }
+
+    return $ensured;
+}
+
+function ems_merge_permission_matrix(array $stored): array
+{
+    $defaults = ems_default_permission_matrix();
+    $merged = $defaults;
+
+    foreach ($defaults['roles'] as $roleKey => $features) {
+        if (!isset($stored['roles'][$roleKey]) || !is_array($stored['roles'][$roleKey])) {
+            continue;
+        }
+        foreach ($features as $featureKey => $defaultVal) {
+            if (array_key_exists($featureKey, $stored['roles'][$roleKey])) {
+                $merged['roles'][$roleKey][$featureKey] = (bool)$stored['roles'][$roleKey][$featureKey];
+            }
+        }
+    }
+
+    foreach ($defaults['positions'] as $posKey => $features) {
+        if (!isset($stored['positions'][$posKey]) || !is_array($stored['positions'][$posKey])) {
+            continue;
+        }
+        foreach ($features as $featureKey => $defaultVal) {
+            if (array_key_exists($featureKey, $stored['positions'][$posKey])) {
+                $merged['positions'][$posKey][$featureKey] = (bool)$stored['positions'][$posKey][$featureKey];
+            }
+        }
+    }
+
+    // Pengaman anti-lockout: Director & Vice Director selalu bisa akses Setting Permission
+    $merged['roles']['vice director']['setting_permission'] = true;
+    $merged['roles']['director']['setting_permission'] = true;
+
+    return $merged;
+}
+
+function ems_get_permission_matrix(?PDO $pdo = null, bool $refresh = false): array
+{
+    static $cached = null;
+
+    if ($cached !== null && !$refresh) {
+        return $cached;
+    }
+
+    if ($pdo === null && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+        $pdo = $GLOBALS['pdo'];
+    }
+
+    $defaults = ems_default_permission_matrix();
+    if (!$pdo instanceof PDO) {
+        $cached = $defaults;
+        return $cached;
+    }
+
+    try {
+        ems_ensure_permission_table($pdo);
+        $stmt = $pdo->prepare("SELECT setting_value FROM app_permission_settings WHERE setting_key = ? LIMIT 1");
+        $stmt->execute(['permission_matrix']);
+        $raw = $stmt->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $cached = ems_merge_permission_matrix($decoded);
+                return $cached;
+            }
+        }
+    } catch (Throwable $e) {
+        // Fallback aman ke default bila DB belum siap
+    }
+
+    $cached = $defaults;
+    return $cached;
+}
+
+function ems_save_permission_matrix(PDO $pdo, array $matrix, string $updatedBy = ''): void
+{
+    ems_ensure_permission_table($pdo);
+    $clean = ems_merge_permission_matrix($matrix);
+    $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+
+    $stmt = $pdo->prepare("
+        INSERT INTO app_permission_settings (setting_key, setting_value, updated_by, updated_at)
+        VALUES (?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE
+            setting_value = VALUES(setting_value),
+            updated_by = VALUES(updated_by),
+            updated_at = NOW()
+    ");
+    $stmt->execute(['permission_matrix', $json, $updatedBy]);
+    ems_get_permission_matrix($pdo, true);
+}
+
+/**
+ * Cek apakah akun tergolong General Affair / Administrasi berdasarkan division, position, atau role.
+ */
+function ems_is_ga_account(?string $role, ?string $division, ?string $position = null): bool
+{
+    $normalizedDivision = ems_normalize_division($division);
+    $rawDiv = strtolower(trim((string)$division));
+    $rawPos = strtolower(trim((string)$position));
+    $rawRole = strtolower(trim((string)$role));
+
+    return ems_can_access_division_menu($normalizedDivision, 'General Affair')
+        || in_array($rawDiv, ['general affair', 'administrasi', 'admin', 'executive', 'human resource', 'human capital', 'secretary'], true)
+        || in_array($rawPos, ['administrasi', 'admin', 'general affair', 'ga'], true)
+        || in_array($rawRole, ['general affair', 'ga', 'administrasi', 'admin'], true);
+}
+
+/**
+ * Cek izin fitur terpusat sesuai setting permission web (berlaku identik di web & tablet FiveM).
+ */
+function ems_can_access_feature(
+    string $featureKey,
+    ?string $role = null,
+    ?string $division = null,
+    ?string $position = null,
+    ?PDO $pdo = null
+): bool {
+    $sessionUser = $_SESSION['user_rh'] ?? [];
+    $role = $role ?? ($sessionUser['role'] ?? '');
+    $division = $division ?? ($sessionUser['division'] ?? '');
+    $position = $position ?? ($sessionUser['position'] ?? '');
+
+    $normRole = ems_normalize_role($role);
+    $normPos = ems_normalize_position($position);
+    $matrix = ems_get_permission_matrix($pdo);
+
+    if (array_key_exists($featureKey, ems_permission_ga_features())) {
+        if ($featureKey === 'setting_permission' && ems_is_director_role($normRole)) {
+            return true;
+        }
+
+        if ($normRole !== '' && !empty($matrix['roles'][$normRole][$featureKey])) {
+            return true;
+        }
+
+        if (ems_is_ga_account($role, $division, $position) && !empty($matrix['roles']['general_affair'][$featureKey])) {
+            return true;
+        }
+
+        return false;
+    }
+
+    if (array_key_exists($featureKey, ems_permission_medic_features())) {
+        if ($featureKey === 'farmasi') {
+            if ($normPos === '' && ems_is_ga_account($role, $division, $position)) {
+                return true;
+            }
+            if (isset($matrix['positions'][$normPos]['farmasi'])) {
+                return (bool)$matrix['positions'][$normPos]['farmasi'];
+            }
+            return $normPos !== 'trainee';
+        }
+
+        if ($featureKey === 'regulasi_medis') {
+            if (isset($matrix['positions'][$normPos]['regulasi_medis'])) {
+                return (bool)$matrix['positions'][$normPos]['regulasi_medis'];
+            }
+            $normalizedDiv = ems_normalize_division($division);
+            return $normPos !== 'trainee' && $normalizedDiv === 'Medis';
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Cek hak akses menu & fitur General Affair / Administrasi (fail-closed, mengikuti setting permission web).
+ */
+function ems_can_access_general_affair(?string $role, ?string $division, ?string $position = null): bool
+{
+    foreach (array_keys(ems_permission_ga_features()) as $featureKey) {
+        if (ems_can_access_feature($featureKey, $role, $division, $position)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Cek apakah akun merupakan Staff Medis yang boleh mengakses fitur regulasi farmasi.
+ */
+function ems_is_non_trainee_medic(?string $division, ?string $position): bool
+{
+    return ems_can_access_feature('regulasi_medis', null, $division, $position);
+}
+
 function ems_is_director_role(?string $role): bool
 {
     return in_array(ems_normalize_role($role), ['vice director', 'director'], true);
@@ -357,9 +713,11 @@ function ems_division_allowed_dashboard_pages(?string $division): ?array
         'setting_akun_action.php',
         'regulasi.php',
         'validasi.php',
+        'validasi_action.php',
         'blacklist_nama.php',
         'manage_users.php',
         'manage_users_action.php',
+        'setting_permission.php',
     ];
 }
 

@@ -1,6 +1,7 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
@@ -12,10 +13,7 @@ $userRole = strtolower(trim($user['role'] ?? ''));
 $userDiv  = ems_normalize_division($user['division'] ?? '');
 $userPos  = strtolower(trim($user['position'] ?? ''));
 
-$canAccess = ems_can_access_division_menu($userDiv, 'General Affair')
-    || in_array(strtolower($userDiv), ['general affair', 'administrasi', 'admin', 'executive', 'human resource'])
-    || in_array($userPos, ['administrasi', 'admin', 'general affair'])
-    || !ems_is_staff_role($userRole);
+$canAccess = ems_can_access_feature('blacklist_nama', $userRole, $userDiv, $userPos);
 
 if (!$canAccess) {
     $_SESSION['flash_errors'][] = 'Akses ditolak. Halaman khusus administrasi / General Affair.';

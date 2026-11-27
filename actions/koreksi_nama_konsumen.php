@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../auth/auth_guard.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -22,7 +23,7 @@ if (strcasecmp($oldName, $newName) === 0) {
 
 // 🔒 optional: hanya role tertentu
 $userRole = strtolower($_SESSION['user_rh']['role'] ?? '');
-if ($userRole === 'staff') {
+if (!ems_is_manager_plus_role($userRole)) {
     http_response_code(403);
     exit('Tidak punya izin koreksi');
 }

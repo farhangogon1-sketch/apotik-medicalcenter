@@ -17,7 +17,7 @@ ems_require_not_trainee_html('Regulasi Paket Farmasi');
    ROLE GUARD (NON-STAFF)
    =============================== */
 $userRole = strtolower($_SESSION['user_rh']['role'] ?? '');
-if ($userRole === 'staff') {
+if (!ems_is_manager_plus_role($userRole)) {
     http_response_code(403);
     die('Akses ditolak');
 }

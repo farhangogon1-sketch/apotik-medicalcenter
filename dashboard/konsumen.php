@@ -137,7 +137,7 @@ if ($q !== '' || ($startDate && $endDate)) {
                 <div class="card-header-actions-title">
                     Daftar Transaksi Konsumen
                 </div>
-                <?php if ($userRole !== 'staff'): ?>
+                <?php if (ems_is_manager_plus_role($userRole)): ?>
                     <div class="card-header-actions-right">
                         <button type="button" class="btn btn-success" onclick="openImportModal()">
                             <?= ems_icon('arrow-up-tray', 'h-4 w-4') ?>

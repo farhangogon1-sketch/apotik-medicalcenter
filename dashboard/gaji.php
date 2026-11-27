@@ -1,6 +1,7 @@
 <?php
 date_default_timezone_set('Asia/jakarta');
-session_start();
+require_once __DIR__ . '/../config/session_bootstrap.php';
+ems_start_session();
 
 if (!isset($_GET['range'])) {
     $_GET['range'] = 'week3';
@@ -17,12 +18,10 @@ ems_require_not_trainee_html('Gaji');
 
 $userRole = strtolower(trim($_SESSION['user_rh']['role'] ?? ''));
 $division = ems_normalize_division($_SESSION['user_rh']['division'] ?? '');
-$isStaff  = ($userRole === 'staff');
+$position = strtolower(trim($_SESSION['user_rh']['position'] ?? ''));
+$isStaff  = !ems_is_manager_plus_role($userRole);
 
-$canAccessGA = ems_can_access_division_menu($division, 'General Affair')
-    || in_array(strtolower($division), ['general affair', 'administrasi', 'admin', 'executive', 'human resource', 'human capital'])
-    || in_array(strtolower($_SESSION['user_rh']['position'] ?? ''), ['administrasi', 'admin', 'general affair'])
-    || !$isStaff;
+$canAccessGA = ems_can_access_feature('gaji', $userRole, $division, $position);
 
 if (!$canAccessGA) {
     $_SESSION['flash_errors'][] = 'Akses ditolak. Halaman gaji hanya untuk manajemen / General Affair.';
@@ -92,7 +91,7 @@ include __DIR__ . '/../partials/header.php';
 include __DIR__ . '/../partials/sidebar.php';
 
 // ================= QUERY =================
-if ($userRole === 'staff') {
+if ($isStaff) {
 
     // STAFF: lihat SEMUA gaji milik dia (tanpa filter tanggal)
     $stmt = $pdo->prepare("
@@ -286,7 +285,7 @@ $salary = $stmt->fetchAll(PDO::FETCH_ASSOC);
             </div>
         <?php endif; ?>
 
-        <?php if ($userRole === 'staff'): ?>
+        <?php if ($isStaff): ?>
             <p class="text-muted">Menampilkan gaji Anda saja.</p>
         <?php endif; ?>
 
@@ -316,7 +315,7 @@ $salary = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             <th>Bonus</th>
                             <th>Status</th>
                             <th>Dibayar Oleh</th>
-                            <?php if ($userRole !== 'staff'): ?>
+                            <?php if (!$isStaff): ?>
                                 <th>Aksi</th>
                             <?php endif; ?>
                         </tr>
@@ -352,7 +351,7 @@ $salary = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <?php endif; ?>
                                 </td>
 
-                                <?php if ($userRole !== 'staff'): ?>
+                                <?php if (!$isStaff): ?>
                                     <td>
                                         <?php if ($row['status'] === 'pending'): ?>
                                             <button type="button"
@@ -374,7 +373,7 @@ $salary = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                 TOTAL :
                             </th>
                             <th id="totalBonus">0</th>
-                            <th colspan="<?= ($userRole !== 'staff') ? 3 : 2 ?>"></th>
+                            <th colspan="<?= (!$isStaff) ? 3 : 2 ?>"></th>
                         </tr>
                     </tfoot>
                 </table>

@@ -4,6 +4,7 @@ session_start();
 
 require_once __DIR__ . '/../auth/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../auth/csrf.php';
 require_once __DIR__ . '/../assets/design/ui/icon.php';
 
@@ -11,8 +12,8 @@ $user = $_SESSION['user_rh'] ?? [];
 $role = $user['role'] ?? '';
 
 // HARD GUARD
-if (strtolower($role) === 'staff') {
-    header('Location: dashboard.php');
+if (!ems_is_manager_plus_role($role)) {
+    header('Location: index.php');
     exit;
 }
 

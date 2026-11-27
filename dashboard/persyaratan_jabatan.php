@@ -9,7 +9,7 @@ require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../assets/design/ui/icon.php';
 
 $userRole = strtolower(trim($_SESSION['user_rh']['role'] ?? ''));
-if ($userRole === 'staff') {
+if (!ems_is_manager_plus_role($userRole)) {
     http_response_code(403);
     exit('Akses ditolak');
 }

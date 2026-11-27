@@ -27,23 +27,43 @@ if (!function_exists('sidebarItem')) {
     }
 }
 
-// Cek hak akses fitur General Affair / Administrasi
-$canAccessGA = ems_can_access_division_menu($division, 'General Affair')
-    || in_array(strtolower($division), ['general affair', 'administrasi', 'admin', 'executive', 'human resource', 'human capital', 'secretary'])
-    || in_array(strtolower($position), ['administrasi', 'admin', 'general affair'])
-    || !ems_is_staff_role($userRole);
+$canAccessFarmasi = ems_can_access_feature('farmasi', $userRole, $division, $position);
+$canAccessRegulasiMedis = ems_can_access_feature('regulasi_medis', $userRole, $division, $position);
 
-// Cek apakah user adalah Staff Medis
-$isStaffMedic = ($division === 'Medis') || in_array(strtolower($position), ['trainee', 'paramedic', 'co_asst', 'general_practitioner', 'specialist', 'dokter umum', 'dokter spesialis']);
+$gaNav = [];
+if (ems_can_access_feature('gaji', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/gaji.php', 'gaji.php', 'Gaji', 'archive-box');
+}
+if (ems_can_access_feature('regulasi', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/regulasi.php', 'regulasi.php', 'Update Regulasi', 'pencil');
+}
+if (ems_can_access_feature('validasi', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/validasi.php', 'validasi.php', 'Validasi', 'check-circle');
+}
+if (ems_can_access_feature('blacklist_nama', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/blacklist_nama.php', 'blacklist_nama.php', 'Blacklist Nama', 'x-circle');
+}
+if (ems_can_access_feature('manage_users', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/manage_users.php', 'manage_users.php', 'Manajemen User', 'user-group');
+}
+if (ems_can_access_feature('setting_permission', $userRole, $division, $position)) {
+    $gaNav[] = sidebarItem('/dashboard/setting_permission.php', 'setting_permission.php', 'Setting Permission & Role GA', 'shield-check');
+}
 
-$farmasiNav = [
-    sidebarItem('/dashboard/rekap_farmasi.php', 'rekap_farmasi.php', 'Rekap Farmasi', 'beaker'),
-    sidebarItem('/dashboard/konsumen.php', 'konsumen.php', 'Konsumen', 'user-group'),
-    sidebarItem('/dashboard/ranking.php', 'ranking.php', 'Ranking', 'chart-bar'),
-];
+$canAccessGA = !empty($gaNav);
+$hasRegulasiInGA = ems_can_access_feature('regulasi', $userRole, $division, $position);
 
-// Jika Staff Medis tidak punya akses menu GA, tampilkan Update Regulasi di grup Farmasi
-if (!$canAccessGA && $isStaffMedic) {
+$farmasiNav = [];
+if ($canAccessFarmasi) {
+    $farmasiNav = [
+        sidebarItem('/dashboard/rekap_farmasi.php', 'rekap_farmasi.php', 'Rekap Farmasi', 'beaker'),
+        sidebarItem('/dashboard/konsumen.php', 'konsumen.php', 'Konsumen', 'user-group'),
+        sidebarItem('/dashboard/ranking.php', 'ranking.php', 'Ranking', 'chart-bar'),
+    ];
+}
+
+// Jika Update Regulasi belum ada di grup General Affair, tampilkan di grup Farmasi sesuai izin jabatan
+if (!$hasRegulasiInGA && $canAccessRegulasiMedis) {
     $farmasiNav[] = sidebarItem('/dashboard/regulasi.php', 'regulasi.php', 'Update Regulasi', 'pencil');
 }
 
@@ -55,13 +75,7 @@ $groupedNav = [
 ];
 
 if ($canAccessGA) {
-    $groupedNav['General Affair'] = [
-        sidebarItem('/dashboard/gaji.php', 'gaji.php', 'Gaji', 'archive-box'),
-        sidebarItem('/dashboard/regulasi.php', 'regulasi.php', 'Update Regulasi', 'pencil'),
-        sidebarItem('/dashboard/validasi.php', 'validasi.php', 'Validasi', 'check-circle'),
-        sidebarItem('/dashboard/blacklist_nama.php', 'blacklist_nama.php', 'Blacklist Nama', 'x-circle'),
-        sidebarItem('/dashboard/manage_users.php', 'manage_users.php', 'Manajemen User', 'user-group'),
-    ];
+    $groupedNav['General Affair'] = $gaNav;
 }
 
 $groupedNav['Pengaturan'] = [
